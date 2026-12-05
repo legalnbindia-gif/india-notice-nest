@@ -4,4 +4,7 @@
 - [x] Notice portal at /home with search and filters
 - [x] Notice detail pages
 - [x] Post a Notice flow (preview only — nothing is saved)
-- [ ] Contact details on coming soon page — waiting on user (using hello@legalnoticeboard.com meanwhile)
+- [x] Registry layout as default homepage, preserving /home and /home/newspaper_v1
+- [x] Daily IST date and source disclaimer icons
+- [x] Original, English, Hindi and Kannada demo reading with saved language preference
+- [x] Searchable state/category filters and advanced calendar date range

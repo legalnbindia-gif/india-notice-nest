@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -27,9 +28,12 @@ use the editor.
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
+
 <!-- LOVABLE:END -->
 
 ## Project rules
 
 - Sample notices, categories, states and the search/filter logic live in `src/lib/notices.ts`; portal filters are URL search params parsed by `parseNoticeFilters` so filtered views are shareable.
 - Post-a-notice validation schemas live in `src/lib/post-notice.ts`, separate from the page, so they can be tested and reused server-side later.
+- The default homepage and newspaper preview share `RegistryHome`; keep multilingual demo data and pure IST/date filtering helpers in `registry-demo.ts` to prevent page drift and allow focused tests.
+- Demo translations use bundled reference copy, never a live translation service; original copy remains immutable and localStorage stores only the reader's language preference.
