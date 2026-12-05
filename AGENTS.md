@@ -37,3 +37,4 @@ use the editor.
 - Post-a-notice validation schemas live in `src/lib/post-notice.ts`, separate from the page, so they can be tested and reused server-side later.
 - The default homepage and newspaper preview share `RegistryHome`; keep multilingual demo data and pure IST/date filtering helpers in `registry-demo.ts` to prevent page drift and allow focused tests.
 - Demo translations use bundled reference copy, never a live translation service; original copy remains immutable and localStorage stores only the reader's language preference.
+- NoticeTranslation owns per-notice inline language switching; reset it on reader-language changes so temporary views never override a new selection.

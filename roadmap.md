@@ -8,3 +8,5 @@
 - [x] Daily IST date and source disclaimer icons
 - [x] Original, English, Hindi and Kannada demo reading with saved language preference
 - [x] Searchable state/category filters and advanced calendar date range
+- [x] Switch original/translated notice text in place on hover or click
+- [x] Remove “Sample notices” from the top-right header

@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { CalendarFilter, SearchFilter } from "@/components/site/RegistryFilters";
+import { NoticeTranslation } from "@/components/site/NoticeTranslation";
 import { CATEGORIES, INDIAN_STATES } from "@/lib/notices";
 import {
   LANGUAGE_OPTIONS,
@@ -205,9 +206,7 @@ export function RegistryHome() {
                   : "IST"}
               </span>
             </div>
-            <span className="font-mono text-[11px] text-muted-foreground">
-              All-India · Sample notices
-            </span>
+            <span className="font-mono text-[11px] text-muted-foreground">All-India</span>
           </div>
           <h1 className="py-5 text-center font-serif text-3xl font-bold uppercase leading-tight tracking-normal sm:text-5xl lg:text-6xl">
             The Legal Notice Board
@@ -335,71 +334,76 @@ export function RegistryHome() {
             </div>
           ) : (
             <div className="columns-1 gap-6 sm:columns-2 lg:columns-3 [column-rule:1px_solid_var(--border)]">
-              {items.map((notice) => {
-                const display = noticeDisplay(notice, language);
-                const original = notice.copy[notice.originalLanguage];
-                return (
-                  <article
-                    key={notice.index}
-                    data-notice-id={notice.id}
-                    className="mb-6 break-inside-avoid border-b border-foreground/20 pb-5"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-1 text-[11px]">
-                      <span className="font-semibold text-primary">{notice.category}</span>
-                      <span className="font-mono text-muted-foreground">{notice.id}</span>
-                    </div>
-                    {notice.index % 3 === 0 && (
-                      <div className="mt-3 flex aspect-[16/9] items-center justify-center border border-dashed border-foreground/30 bg-secondary/50 text-muted-foreground">
-                        <FileText className="h-8 w-8" aria-hidden="true" />
-                        <span className="sr-only">Image placeholder</span>
+              {items.map((notice) => (
+                <NoticeTranslation
+                  key={`${notice.index}-${language}`}
+                  notice={notice}
+                  language={language}
+                >
+                  {(display, translationControl) => (
+                    <article
+                      key={notice.index}
+                      data-notice-id={notice.id}
+                      className="mb-6 break-inside-avoid border-b border-foreground/20 pb-5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-1 text-[11px]">
+                        <span className="font-semibold text-primary">{notice.category}</span>
+                        <span className="font-mono text-muted-foreground">{notice.id}</span>
                       </div>
-                    )}
-                    <div lang={display.language}>
-                      <h3 className="mt-2 break-words font-serif text-xl font-semibold leading-snug tracking-normal">
-                        {display.title}
-                      </h3>
-                      <p className="mt-1.5 break-words font-serif text-[15px] leading-relaxed text-foreground/85">
-                        {display.text}
-                      </p>
-                    </div>
-                    <p className="mt-2 font-mono text-[11px] text-muted-foreground">
-                      {notice.city}, {notice.state}
-                      {today && ` · ${dateLabel(publicationKey(today, notice.daysAgo))}`}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-1">
-                      {notice.source === "newspaper" ? (
-                        <InfoTip
-                          label="Newspaper-sourced notice"
-                          icon={<Newspaper className="h-4 w-4" />}
-                        >
-                          <p className="text-xs leading-relaxed">{SOURCE_DISCLAIMER}</p>
-                        </InfoTip>
-                      ) : (
-                        <span className="text-[11px] text-muted-foreground">User submitted</span>
+                      {notice.index % 3 === 0 && (
+                        <div className="mt-3 flex aspect-[16/9] items-center justify-center border border-dashed border-foreground/30 bg-secondary/50 text-muted-foreground">
+                          <FileText className="h-8 w-8" aria-hidden="true" />
+                          <span className="sr-only">Image placeholder</span>
+                        </div>
                       )}
-                      {display.translated && (
-                        <InfoTip
-                          label={`Translate — view original ${LANGUAGE_OPTIONS[notice.originalLanguage]} text`}
-                          icon={
-                            <>
-                              <Languages />
-                              <span>Translate</span>
-                            </>
-                          }
-                        >
-                          <p className="mb-2 text-xs font-medium">
-                            Original · {LANGUAGE_OPTIONS[notice.originalLanguage]}
-                          </p>
-                          <div lang={notice.originalLanguage}>
-                            <p className="font-serif text-base font-semibold">{original.title}</p>
-                            <p className="mt-2 text-sm leading-relaxed">{original.text}</p>
+                      <div lang={display.language} className="grid">
+                        {[
+                          notice.copy[notice.originalLanguage],
+                          noticeDisplay(notice, language),
+                        ].map((copy, index) => (
+                          <div
+                            key={index}
+                            aria-hidden="true"
+                            className="invisible col-start-1 row-start-1 pointer-events-none select-none"
+                          >
+                            <h3 className="mt-2 break-words font-serif text-xl font-semibold leading-snug tracking-normal">
+                              {copy.title}
+                            </h3>
+                            <p className="mt-1.5 break-words font-serif text-[15px] leading-relaxed text-foreground/85">
+                              {copy.text}
+                            </p>
                           </div>
-                        </InfoTip>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
+                        ))}
+                        <div className="col-start-1 row-start-1">
+                          <h3 className="mt-2 break-words font-serif text-xl font-semibold leading-snug tracking-normal">
+                            {display.title}
+                          </h3>
+                          <p className="mt-1.5 break-words font-serif text-[15px] leading-relaxed text-foreground/85">
+                            {display.text}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="mt-2 font-mono text-[11px] text-muted-foreground">
+                        {notice.city}, {notice.state}
+                        {today && ` · ${dateLabel(publicationKey(today, notice.daysAgo))}`}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-1">
+                        {notice.source === "newspaper" ? (
+                          <InfoTip
+                            label="Newspaper-sourced notice"
+                            icon={<Newspaper className="h-4 w-4" />}
+                          >
+                            <p className="text-xs leading-relaxed">{SOURCE_DISCLAIMER}</p>
+                          </InfoTip>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground">User submitted</span>
+                        )}
+                        {translationControl}
+                      </div>
+                    </article>
+                  )}
+                </NoticeTranslation>
+              ))}
             </div>
           )}
           <div
