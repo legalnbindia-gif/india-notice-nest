@@ -21,6 +21,7 @@ const DESCRIPTION =
   "Search Indian public notices by words, exact phrases, state, city, category, sub-category, source and publication date.";
 
 export const Route = createFileRoute("/advanced-search")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: TITLE },

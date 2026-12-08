@@ -14,8 +14,10 @@ import { Route as AdvancedSearchRouteImport } from './routes/advanced-search'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PostANoticeRouteImport } from './routes/post-a-notice'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as HomeNewspaper_v1RouteImport } from './routes/home_.newspaper_v1'
 import { Route as NoticesNoticeIdRouteImport } from './routes/notices.$noticeId'
 import { Route as PublishersPublisherIdRouteImport } from './routes/publishers.$publisherId'
@@ -46,6 +48,11 @@ const PostANoticeRoute = PostANoticeRouteImport.update({
   path: '/post-a-notice',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
@@ -54,6 +61,11 @@ const SignupRoute = SignupRouteImport.update({
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HomeNewspaper_v1Route = HomeNewspaper_v1RouteImport.update({
@@ -83,8 +95,10 @@ export interface FileRoutesByFullPath {
   '/home': typeof HomeRoute
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
+  '/privacy': typeof PrivacyRoute
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/home/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
@@ -96,8 +110,10 @@ export interface FileRoutesByTo {
   '/home': typeof HomeRoute
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
+  '/privacy': typeof PrivacyRoute
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/home/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
@@ -110,8 +126,10 @@ export interface FileRoutesById {
   '/home': typeof HomeRoute
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
+  '/privacy': typeof PrivacyRoute
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/home_/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
@@ -125,8 +143,10 @@ export interface FileRouteTypes {
     | '/home'
     | '/login'
     | '/post-a-notice'
+    | '/privacy'
     | '/signup'
     | '/sitemap.xml'
+    | '/terms'
     | '/home/newspaper_v1'
     | '/notices/$noticeId'
     | '/publishers/$publisherId'
@@ -138,8 +158,10 @@ export interface FileRouteTypes {
     | '/home'
     | '/login'
     | '/post-a-notice'
+    | '/privacy'
     | '/signup'
     | '/sitemap.xml'
+    | '/terms'
     | '/home/newspaper_v1'
     | '/notices/$noticeId'
     | '/publishers/$publisherId'
@@ -151,8 +173,10 @@ export interface FileRouteTypes {
     | '/home'
     | '/login'
     | '/post-a-notice'
+    | '/privacy'
     | '/signup'
     | '/sitemap.xml'
+    | '/terms'
     | '/home_/newspaper_v1'
     | '/notices/$noticeId'
     | '/publishers/$publisherId'
@@ -165,8 +189,10 @@ export interface RootRouteChildren {
   HomeRoute: typeof HomeRoute
   LoginRoute: typeof LoginRoute
   PostANoticeRoute: typeof PostANoticeRoute
+  PrivacyRoute: typeof PrivacyRoute
   SignupRoute: typeof SignupRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  TermsRoute: typeof TermsRoute
   HomeNewspaper_v1Route: typeof HomeNewspaper_v1Route
   NoticesNoticeIdRoute: typeof NoticesNoticeIdRoute
   PublishersPublisherIdRoute: typeof PublishersPublisherIdRoute
@@ -210,6 +236,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PostANoticeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup': {
       id: '/signup'
       path: '/signup'
@@ -222,6 +255,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/home_/newspaper_v1': {
@@ -261,8 +301,10 @@ const rootRouteChildren: RootRouteChildren = {
   HomeRoute: HomeRoute,
   LoginRoute: LoginRoute,
   PostANoticeRoute: PostANoticeRoute,
+  PrivacyRoute: PrivacyRoute,
   SignupRoute: SignupRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  TermsRoute: TermsRoute,
   HomeNewspaper_v1Route: HomeNewspaper_v1Route,
   NoticesNoticeIdRoute: NoticesNoticeIdRoute,
   PublishersPublisherIdRoute: PublishersPublisherIdRoute,

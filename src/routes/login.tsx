@@ -5,6 +5,7 @@ const TITLE = "Log in — Legal Notice Board";
 const DESCRIPTION = "Log in to Legal Notice Board to publish and manage public notices across India.";
 
 export const Route = createFileRoute("/login")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: TITLE },
