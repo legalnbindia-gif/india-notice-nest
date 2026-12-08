@@ -10,15 +10,25 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdvancedSearchRouteImport } from './routes/advanced-search'
 import { Route as HomeRouteImport } from './routes/home'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as PostANoticeRouteImport } from './routes/post-a-notice'
+import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as HomeNewspaper_v1RouteImport } from './routes/home_.newspaper_v1'
 import { Route as NoticesNoticeIdRouteImport } from './routes/notices.$noticeId'
+import { Route as PublishersPublisherIdRouteImport } from './routes/publishers.$publisherId'
+import { Route as RegistryNoticeIdRouteImport } from './routes/registry.$noticeId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdvancedSearchRoute = AdvancedSearchRouteImport.update({
+  id: '/advanced-search',
+  path: '/advanced-search',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HomeRoute = HomeRouteImport.update({
@@ -26,9 +36,19 @@ const HomeRoute = HomeRouteImport.update({
   path: '/home',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PostANoticeRoute = PostANoticeRouteImport.update({
   id: '/post-a-notice',
   path: '/post-a-notice',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
@@ -46,66 +66,111 @@ const NoticesNoticeIdRoute = NoticesNoticeIdRouteImport.update({
   path: '/notices/$noticeId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PublishersPublisherIdRoute = PublishersPublisherIdRouteImport.update({
+  id: '/publishers/$publisherId',
+  path: '/publishers/$publisherId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegistryNoticeIdRoute = RegistryNoticeIdRouteImport.update({
+  id: '/registry/$noticeId',
+  path: '/registry/$noticeId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/advanced-search': typeof AdvancedSearchRoute
   '/home': typeof HomeRoute
+  '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
+  '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/home/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
+  '/publishers/$publisherId': typeof PublishersPublisherIdRoute
+  '/registry/$noticeId': typeof RegistryNoticeIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/advanced-search': typeof AdvancedSearchRoute
   '/home': typeof HomeRoute
+  '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
+  '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/home/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
+  '/publishers/$publisherId': typeof PublishersPublisherIdRoute
+  '/registry/$noticeId': typeof RegistryNoticeIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/advanced-search': typeof AdvancedSearchRoute
   '/home': typeof HomeRoute
+  '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
+  '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/home_/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
+  '/publishers/$publisherId': typeof PublishersPublisherIdRoute
+  '/registry/$noticeId': typeof RegistryNoticeIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/advanced-search'
     | '/home'
+    | '/login'
     | '/post-a-notice'
+    | '/signup'
     | '/sitemap.xml'
     | '/home/newspaper_v1'
     | '/notices/$noticeId'
+    | '/publishers/$publisherId'
+    | '/registry/$noticeId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/advanced-search'
     | '/home'
+    | '/login'
     | '/post-a-notice'
+    | '/signup'
     | '/sitemap.xml'
     | '/home/newspaper_v1'
     | '/notices/$noticeId'
+    | '/publishers/$publisherId'
+    | '/registry/$noticeId'
   id:
     | '__root__'
     | '/'
+    | '/advanced-search'
     | '/home'
+    | '/login'
     | '/post-a-notice'
+    | '/signup'
     | '/sitemap.xml'
     | '/home_/newspaper_v1'
     | '/notices/$noticeId'
+    | '/publishers/$publisherId'
+    | '/registry/$noticeId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdvancedSearchRoute: typeof AdvancedSearchRoute
   HomeRoute: typeof HomeRoute
+  LoginRoute: typeof LoginRoute
   PostANoticeRoute: typeof PostANoticeRoute
+  SignupRoute: typeof SignupRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   HomeNewspaper_v1Route: typeof HomeNewspaper_v1Route
   NoticesNoticeIdRoute: typeof NoticesNoticeIdRoute
+  PublishersPublisherIdRoute: typeof PublishersPublisherIdRoute
+  RegistryNoticeIdRoute: typeof RegistryNoticeIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -117,6 +182,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/advanced-search': {
+      id: '/advanced-search'
+      path: '/advanced-search'
+      fullPath: '/advanced-search'
+      preLoaderRoute: typeof AdvancedSearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/home': {
       id: '/home'
       path: '/home'
@@ -124,11 +196,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HomeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/post-a-notice': {
       id: '/post-a-notice'
       path: '/post-a-notice'
       fullPath: '/post-a-notice'
       preLoaderRoute: typeof PostANoticeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sitemap.xml': {
@@ -152,16 +238,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NoticesNoticeIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/publishers/$publisherId': {
+      id: '/publishers/$publisherId'
+      path: '/publishers/$publisherId'
+      fullPath: '/publishers/$publisherId'
+      preLoaderRoute: typeof PublishersPublisherIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/registry/$noticeId': {
+      id: '/registry/$noticeId'
+      path: '/registry/$noticeId'
+      fullPath: '/registry/$noticeId'
+      preLoaderRoute: typeof RegistryNoticeIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdvancedSearchRoute: AdvancedSearchRoute,
   HomeRoute: HomeRoute,
+  LoginRoute: LoginRoute,
   PostANoticeRoute: PostANoticeRoute,
+  SignupRoute: SignupRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   HomeNewspaper_v1Route: HomeNewspaper_v1Route,
   NoticesNoticeIdRoute: NoticesNoticeIdRoute,
+  PublishersPublisherIdRoute: PublishersPublisherIdRoute,
+  RegistryNoticeIdRoute: RegistryNoticeIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

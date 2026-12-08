@@ -349,6 +349,7 @@ function PostNotice() {
           {step === 3 && (
             <div>
               <h2 className="text-2xl font-semibold">Review your notice</h2>
+              <p className="mt-1 text-sm">Publication fee: <strong>₹100 per notice</strong> (demo pricing — no payment is taken).</p>
               <p className="mt-1 text-sm text-muted-foreground">This is how your notice will appear on the record.</p>
               <article className="mt-5 border border-foreground/80 bg-card px-6 py-8 sm:px-10">
                 <span className="smallcaps inline-flex rounded-sm border border-primary/30 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary">

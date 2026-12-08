@@ -2,7 +2,13 @@ export const LANGUAGE_OPTIONS = {
   original: "Original",
   en: "English",
   hi: "हिन्दी",
+  mr: "मराठी",
+  ur: "اردو",
+  te: "తెలుగు",
+  gu: "ગુજરાતી",
+  bn: "বাংলা",
   kn: "ಕನ್ನಡ",
+  pa: "ਪੰਜਾਬੀ",
 } as const;
 export type NoticeLanguage = keyof typeof LANGUAGE_OPTIONS;
 export type TextLanguage = Exclude<NoticeLanguage, "original">;
@@ -11,15 +17,25 @@ export const SOURCE_DISCLAIMER =
 export type NoticeCopy = { title: string; text: string };
 type DemoBase = {
   category: string;
+  subcategory: string;
   state: string;
   city: string;
   source: "newspaper" | "user";
   originalLanguage: TextLanguage;
-  copy: Record<TextLanguage, NoticeCopy>;
+  copy: Partial<Record<TextLanguage, NoticeCopy>>;
 };
+export type Publisher = { id: string; name: string; role: string; email: string; city: string };
+export const PUBLISHERS: Publisher[] = [
+  { id: "rameshwar-sharma", name: "Adv. Rameshwar Sharma", role: "Advocate, Bar Council of Delhi", email: "r.sharma@delhibar.in", city: "New Delhi" },
+  { id: "priya-sundaram", name: "Adv. Priya Sundaram", role: "Advocate, Karnataka State Bar Council", email: "priya.sundaram@kslaw.in", city: "Bengaluru" },
+  { id: "anil-deshpande", name: "Anil Deshpande", role: "Authorised Officer, Western Co-operative Bank", email: "a.deshpande@westerncoop.in", city: "Pune" },
+  { id: "meera-iyer", name: "Meera Iyer", role: "Individual filer", email: "meera.iyer@example.in", city: "Chennai" },
+  { id: "kapoor-associates", name: "Kapoor & Associates", role: "Law firm, Mumbai", email: "notices@kapoorassociates.in", city: "Mumbai" },
+];
 const BASES: DemoBase[] = [
   {
-    category: "Property Title Investigation",
+    category: "Property & Real Estate Notices",
+    subcategory: "Title verification / title investigation notice",
     state: "Karnataka",
     city: "Bengaluru",
     source: "user",
@@ -40,7 +56,8 @@ const BASES: DemoBase[] = [
     },
   },
   {
-    category: "Bank Auctions & SARFAESI",
+    category: "Banking, Finance & Investment Notices",
+    subcategory: "Loan / security interest-related notice",
     state: "Maharashtra",
     city: "Mumbai",
     source: "newspaper",
@@ -61,7 +78,8 @@ const BASES: DemoBase[] = [
     },
   },
   {
-    category: "Court & Dispute Notices",
+    category: "Court, Tribunal & Legal Proceedings Notices",
+    subcategory: "Court-directed publication",
     state: "Delhi",
     city: "New Delhi",
     source: "newspaper",
@@ -82,7 +100,8 @@ const BASES: DemoBase[] = [
     },
   },
   {
-    category: "Lost Documents",
+    category: "Lost, Misplaced & Duplicate Documents",
+    subcategory: "Lost share certificates",
     state: "Tamil Nadu",
     city: "Chennai",
     source: "user",
@@ -124,23 +143,48 @@ export function makeDemoNotice(index: number) {
       language,
       { title: clip(value.title, titleLength), text: clip(value.text, bodyLength) },
     ]),
-  ) as Record<TextLanguage, NoticeCopy>;
+  ) as Partial<Record<TextLanguage, NoticeCopy>>;
+  const publisher = PUBLISHERS[Math.floor(rand(index * 17 + 5) * PUBLISHERS.length)] ?? PUBLISHERS[0]!;
   return {
     ...base,
     copy,
+    publisher,
     index,
-    id: `LNB-2026-${String(4800 + index).padStart(6, "0")}`,
+    id: `LNB-2026-${String(ID_BASE + index).padStart(6, "0")}`,
     daysAgo: Math.floor(index / 3),
   };
 }
 export type DemoNotice = ReturnType<typeof makeDemoNotice>;
 export function noticeDisplay(notice: DemoNotice, language: NoticeLanguage) {
-  const target = language === "original" ? notice.originalLanguage : language;
+  const original = notice.copy[notice.originalLanguage] ?? { title: "", text: "" };
+  const wanted = language === "original" ? notice.originalLanguage : language;
+  // Languages without bundled reference copy fall back to the original text.
+  const copy = notice.copy[wanted];
+  const target = copy ? wanted : notice.originalLanguage;
   return {
-    ...notice.copy[target],
+    ...(copy ?? original),
     language: target,
     translated: target !== notice.originalLanguage,
   };
+}
+export const NOTICE_PRICE_INR = 100;
+export const DEMO_NOTICE_LIMIT = 1000;
+const ID_BASE = 4800;
+export function getDemoNotice(id: string) {
+  const match = /^LNB-2026-(\d{6})$/.exec(id);
+  const index = match?.[1] ? Number(match[1]) - ID_BASE : -1;
+  return index >= 0 && index < DEMO_NOTICE_LIMIT ? makeDemoNotice(index) : undefined;
+}
+export function getPublisher(id: string) {
+  return PUBLISHERS.find((p) => p.id === id);
+}
+export function publisherNotices(id: string, limit = 60) {
+  const out: DemoNotice[] = [];
+  for (let i = 0; i < DEMO_NOTICE_LIMIT && out.length < limit; i++) {
+    const n = makeDemoNotice(i);
+    if (n.publisher.id === id) out.push(n);
+  }
+  return out;
 }
 export function istDateKey(now: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -164,10 +208,34 @@ export type DemoFilters = {
   from: string;
   to: string;
   period: string;
+  all?: string;
+  exact?: string;
+  any?: string;
+  none?: string;
+  subcategory?: string;
+  source?: string;
+  city?: string;
+  id?: string;
 };
+export const SEARCH_KEYS = ["q", "state", "category", "period", "from", "to", "all", "exact", "any", "none", "subcategory", "source", "city", "id"] as const;
+export type RegistrySearch = Partial<Record<(typeof SEARCH_KEYS)[number], string>>;
+export function parseRegistrySearch(search: Record<string, unknown>): RegistrySearch {
+  const out: RegistrySearch = {};
+  for (const key of SEARCH_KEYS) {
+    const value = search[key];
+    if ((typeof value === "string" || typeof value === "number") && String(value).trim())
+      out[key] = String(value);
+  }
+  return out;
+}
+const words = (v?: string) => (v ?? "").toLocaleLowerCase().split(/\s+/).filter(Boolean);
 export function matchesDemoNotice(notice: DemoNotice, filters: DemoFilters, today: string) {
   if (filters.state && notice.state !== filters.state) return false;
   if (filters.category && notice.category !== filters.category) return false;
+  if (filters.subcategory && notice.subcategory !== filters.subcategory) return false;
+  if (filters.source && notice.source !== filters.source) return false;
+  if (filters.city && !notice.city.toLocaleLowerCase().includes(filters.city.trim().toLocaleLowerCase())) return false;
+  if (filters.id && !notice.id.toLocaleLowerCase().includes(filters.id.trim().toLocaleLowerCase())) return false;
   if ((filters.from || filters.to) && today) {
     const date = publicationKey(today, notice.daysAgo);
     if (filters.from && date < filters.from) return false;
@@ -180,9 +248,17 @@ export function matchesDemoNotice(notice: DemoNotice, filters: DemoFilters, toda
     notice.city,
     notice.state,
     notice.category,
-    ...Object.values(notice.copy).flatMap((c) => [c.title, c.text]),
+    notice.subcategory,
+    notice.publisher.name,
+    ...Object.values(notice.copy).flatMap((c) => (c ? [c.title, c.text] : [])),
   ]
     .join(" ")
     .toLocaleLowerCase();
-  return !q || text.includes(q);
+  if (q && !text.includes(q)) return false;
+  if (!words(filters.all).every((w) => text.includes(w))) return false;
+  const exact = filters.exact?.trim().toLocaleLowerCase();
+  if (exact && !text.includes(exact)) return false;
+  const any = words(filters.any);
+  if (any.length && !any.some((w) => text.includes(w))) return false;
+  return !words(filters.none).some((w) => text.includes(w));
 }

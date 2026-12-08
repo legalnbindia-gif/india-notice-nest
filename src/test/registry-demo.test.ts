@@ -5,6 +5,7 @@ import {
   matchesDemoNotice,
   noticeDisplay,
   publicationKey,
+  getDemoNotice,
   type DemoFilters,
 } from "@/lib/registry-demo";
 
@@ -36,7 +37,7 @@ describe("Registry notice rules", () => {
     ).toBe(false);
   });
   it("only returns the selected category", () => {
-    const selected = { ...filters, category: "Lost Documents" };
+    const selected = { ...filters, category: "Lost, Misplaced & Duplicate Documents" };
     expect(matchesDemoNotice(makeDemoNotice(3), selected, "2026-12-05")).toBe(true);
     expect(matchesDemoNotice(makeDemoNotice(2), selected, "2026-12-05")).toBe(false);
   });
@@ -66,5 +67,20 @@ describe("Registry notice rules", () => {
         expect(copy.text.length).toBeLessThanOrEqual(300);
       }
     }
+  });
+  it("applies Google-style word rules", () => {
+    const n = makeDemoNotice(0);
+    expect(matchesDemoNotice(n, { ...filters, all: "proposes client" }, "2026-12-05")).toBe(true);
+    expect(matchesDemoNotice(n, { ...filters, none: "client" }, "2026-12-05")).toBe(false);
+    expect(matchesDemoNotice(n, { ...filters, any: "zzz client" }, "2026-12-05")).toBe(true);
+    expect(matchesDemoNotice(n, { ...filters, exact: "proposes client" }, "2026-12-05")).toBe(false);
+  });
+  it("opens a notice by its shareable ID", () => {
+    expect(getDemoNotice(makeDemoNotice(7).id)?.index).toBe(7);
+    expect(getDemoNotice("LNB-2026-000001")).toBeUndefined();
+  });
+  it("falls back to original text for languages without a translation", () => {
+    const n = makeDemoNotice(0);
+    expect(noticeDisplay(n, "mr")).toMatchObject({ language: n.originalLanguage, translated: false });
   });
 });

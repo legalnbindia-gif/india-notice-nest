@@ -1,11 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RegistryHome } from "@/components/site/RegistryHome";
+import { parseRegistrySearch } from "@/lib/registry-demo";
 
 const TITLE = "Legal Notice Board — Public notices across India";
 const DESCRIPTION =
   "Browse recent public notice samples across India, with multilingual reading, state and category search, and publication date filters.";
 
 export const Route = createFileRoute("/")({
+  validateSearch: parseRegistrySearch,
   staticData: { sitemap: true },
   head: () => ({
     meta: [
@@ -17,5 +19,10 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: RegistryHome,
+  component: Page,
 });
+
+function Page() {
+  const search = Route.useSearch();
+  return <RegistryHome key={JSON.stringify(search)} initial={search} />;
+}

@@ -19,11 +19,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { CalendarFilter, SearchFilter } from "@/components/site/RegistryFilters";
+import { SearchFilter } from "@/components/site/RegistryFilters";
+import { SiteFooter } from "@/components/site/SiteFooter";
+import { TAXONOMY_GROUPS } from "@/lib/notice-taxonomy";
 import { NoticeTranslation } from "@/components/site/NoticeTranslation";
-import { CATEGORIES, INDIAN_STATES } from "@/lib/notices";
+import { INDIAN_STATES } from "@/lib/notices";
 import {
   LANGUAGE_OPTIONS,
+  NOTICE_PRICE_INR,
+  type RegistrySearch,
   SOURCE_DISCLAIMER,
   istDateKey,
   makeDemoNotice,
@@ -75,19 +79,34 @@ function dateLabel(key: string) {
     timeZone: "Asia/Kolkata",
   });
 }
-export function RegistryHome() {
+const EXTRA_LABELS = {
+  all: "All words",
+  exact: "Exact phrase",
+  any: "Any of",
+  none: "None of",
+  subcategory: "Sub-category",
+  source: "Source",
+  city: "City",
+  id: "Notice ID",
+} as const;
+type ExtraKey = keyof typeof EXTRA_LABELS;
+export function RegistryHome({ initial = {} }: { initial?: RegistrySearch }) {
   const [today, setToday] = useState("");
   const [language, setLanguage] = useState<NoticeLanguage>("original");
-  const [q, setQ] = useState("");
-  const [state, setState] = useState("");
-  const [category, setCategory] = useState("");
-  const [period, setPeriod] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [advanced, setAdvanced] = useState(false);
+  const [q, setQ] = useState(initial.q ?? "");
+  const [state, setState] = useState(initial.state ?? "");
+  const [category, setCategory] = useState(initial.category ?? "");
+  const [period, setPeriod] = useState(initial.period ?? "");
+  const [from, setFrom] = useState(initial.from ?? "");
+  const [to, setTo] = useState(initial.to ?? "");
+  const [extra, setExtra] = useState<Partial<Record<ExtraKey, string>>>(() =>
+    Object.fromEntries(
+      (Object.keys(EXTRA_LABELS) as ExtraKey[]).flatMap((k) => (initial[k] ? [[k, initial[k]]] : [])),
+    ),
+  );
   const [count, setCount] = useState(BATCH * 2);
   const [loading, setLoading] = useState(false);
-  const sentinel = useRef<HTMLDivElement>(null);
+  const loadTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     function update() {
@@ -130,39 +149,26 @@ export function RegistryHome() {
     const out = [];
     for (let i = 0; out.length < count && i < Math.max(1000, count * 12); i++) {
       const item = makeDemoNotice(i);
-      if (matchesDemoNotice(item, { query: q, state, category, period, from, to }, today))
+      if (matchesDemoNotice(item, { ...extra, query: q, state, category, period, from, to }, today))
         out.push(item);
     }
     return out;
-  }, [q, state, category, period, from, to, today, count, invalidRange]);
+  }, [q, state, category, period, from, to, extra, today, count, invalidRange]);
   const exhausted = items.length < count;
   useEffect(() => {
     setCount(BATCH * 2);
     setLoading(false);
-  }, [q, state, category, period, from, to]);
-  useEffect(() => {
-    const el = sentinel.current;
-    if (!el || exhausted) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting && !timer) {
-          setLoading(true);
-          timer = setTimeout(() => {
-            setCount((c) => c + BATCH);
-            setLoading(false);
-            timer = undefined;
-          }, 400);
-        }
-      },
-      { rootMargin: "200px" },
-    );
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      if (timer) clearTimeout(timer);
-    };
-  }, [exhausted, items.length]);
+    clearTimeout(loadTimer.current);
+  }, [q, state, category, period, from, to, extra]);
+  useEffect(() => () => clearTimeout(loadTimer.current), []);
+  function loadMore() {
+    if (loading) return;
+    setLoading(true);
+    loadTimer.current = setTimeout(() => {
+      setCount((c) => c + BATCH);
+      setLoading(false);
+    }, 400);
+  }
   const clear = () => {
     setQ("");
     setState("");
@@ -170,8 +176,11 @@ export function RegistryHome() {
     setPeriod("");
     setFrom("");
     setTo("");
+    setExtra({});
+    window.history.replaceState(window.history.state, "", window.location.pathname);
   };
-  const hasFilters = Boolean(q || state || category || period || from || to);
+  const extraEntries = Object.entries(extra) as [ExtraKey, string][];
+  const hasFilters = Boolean(q || state || category || period || from || to || extraEntries.length);
   return (
     <TooltipProvider delayDuration={180}>
       <div className="min-h-screen bg-background text-foreground">
@@ -206,7 +215,10 @@ export function RegistryHome() {
                   : "IST"}
               </span>
             </div>
-            <span className="font-mono text-[11px] text-muted-foreground">All-India</span>
+            <nav className="flex items-center gap-3 text-xs text-muted-foreground">
+              <Link to="/login" className="hover:text-foreground">Log in</Link>
+              <Link to="/signup" className="hover:text-foreground">Sign up</Link>
+            </nav>
           </div>
           <h1 className="py-5 text-center font-serif text-3xl font-bold uppercase leading-tight tracking-normal sm:text-5xl lg:text-6xl">
             Legal Notice Board
@@ -232,7 +244,7 @@ export function RegistryHome() {
             <SearchFilter
               label="Category"
               value={category}
-              options={CATEGORIES.map((c) => c.name)}
+              options={TAXONOMY_GROUPS}
               onChange={setCategory}
             />
             <Select
@@ -253,55 +265,17 @@ export function RegistryHome() {
                 <SelectItem value="30">Last 30 days</SelectItem>
               </SelectContent>
             </Select>
-            <Button
-              variant={advanced ? "secondary" : "outline"}
-              className="h-10"
-              onClick={() => setAdvanced((v) => !v)}
-              aria-expanded={advanced}
-              aria-controls="advanced-search"
-            >
-              <SlidersHorizontal />
-              Advanced search
+            <Button asChild variant="outline" className="h-10">
+              <Link to="/advanced-search">
+                <SlidersHorizontal />
+                Advanced search
+              </Link>
             </Button>
             <Button asChild className="h-10">
-              <Link to="/post-a-notice">Post a notice</Link>
+              <Link to="/post-a-notice">Post a notice · ₹{NOTICE_PRICE_INR}</Link>
             </Button>
           </div>
         </div>
-        {advanced && (
-          <section
-            id="advanced-search"
-            aria-label="Advanced search"
-            className="border-b border-border bg-secondary/40"
-          >
-            <div className="mx-auto max-w-7xl px-4 py-5">
-              <h2 className="mb-4 font-serif text-xl font-semibold">Publication date range</h2>
-              <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
-                <CalendarFilter
-                  label="From date"
-                  value={from}
-                  onChange={(v) => {
-                    setFrom(v);
-                    setPeriod("");
-                  }}
-                />
-                <CalendarFilter
-                  label="To date"
-                  value={to}
-                  onChange={(v) => {
-                    setTo(v);
-                    setPeriod("");
-                  }}
-                />
-              </div>
-              {invalidRange && (
-                <p role="alert" className="mt-3 text-sm text-destructive">
-                  The end date must be on or after the start date.
-                </p>
-              )}
-            </div>
-          </section>
-        )}
         <main className="mx-auto max-w-7xl px-4 py-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-foreground pb-2">
             <h2 className="font-serif text-xl font-semibold">Recently posted notices</h2>
@@ -312,6 +286,20 @@ export function RegistryHome() {
               </Button>
             )}
           </div>
+          {invalidRange && (
+            <p role="alert" className="mb-4 text-sm text-destructive">
+              The end date must be on or after the start date.
+            </p>
+          )}
+          {extraEntries.length > 0 && (
+            <p className="mb-4 flex flex-wrap gap-2 text-xs">
+              {extraEntries.map(([k, v]) => (
+                <span key={k} className="border border-border bg-card px-2 py-1">
+                  {EXTRA_LABELS[k]}: {k === "source" ? (v === "newspaper" ? "Newspaper-sourced" : "User submitted") : v}
+                </span>
+              ))}
+            </p>
+          )}
           {(from || to) && (
             <p className="mb-4 text-xs text-muted-foreground">
               Published: {from ? dateLabel(from) : "Any start date"} —{" "}
@@ -348,7 +336,13 @@ export function RegistryHome() {
                     >
                       <div className="flex flex-wrap items-start justify-between gap-1 text-[11px]">
                         <span className="font-semibold text-primary">{notice.category}</span>
-                        <span className="font-mono text-muted-foreground">{notice.id}</span>
+                        <Link
+                          to="/registry/$noticeId"
+                          params={{ noticeId: notice.id }}
+                          className="font-mono text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                        >
+                          {notice.id}
+                        </Link>
                       </div>
                       {notice.index % 3 === 0 && (
                         <div className="mt-3 flex aspect-[16/9] items-center justify-center border border-dashed border-foreground/30 bg-secondary/50 text-muted-foreground">
@@ -358,7 +352,7 @@ export function RegistryHome() {
                       )}
                       <div lang={display.language} className="grid">
                         {[
-                          notice.copy[notice.originalLanguage],
+                          noticeDisplay(notice, "original"),
                           noticeDisplay(notice, language),
                         ].map((copy, index) => (
                           <div
@@ -383,7 +377,17 @@ export function RegistryHome() {
                           </p>
                         </div>
                       </div>
-                      <p className="mt-2 font-mono text-[11px] text-muted-foreground">
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Published by{" "}
+                        <Link
+                          to="/publishers/$publisherId"
+                          params={{ publisherId: notice.publisher.id }}
+                          className="font-medium text-foreground underline-offset-2 hover:underline"
+                        >
+                          {notice.publisher.name}
+                        </Link>
+                      </p>
+                      <p className="mt-1 font-mono text-[11px] text-muted-foreground">
                         {notice.city}, {notice.state}
                         {today && ` · ${dateLabel(publicationKey(today, notice.daysAgo))}`}
                       </p>
@@ -406,20 +410,18 @@ export function RegistryHome() {
               ))}
             </div>
           )}
-          <div
-            ref={sentinel}
-            role="status"
-            className="flex h-16 items-center justify-center text-sm text-muted-foreground"
-          >
-            {loading && (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
-                Loading older notices…
-              </>
+          <div role="status" className="flex h-20 items-center justify-center text-sm text-muted-foreground">
+            {exhausted ? (
+              items.length > 0 && "End of matching notices"
+            ) : (
+              <Button variant="outline" onClick={loadMore} disabled={loading}>
+                {loading && <Loader2 className="animate-spin motion-reduce:animate-none" />}
+                {loading ? "Loading older notices…" : "Load more notices"}
+              </Button>
             )}
-            {exhausted && items.length > 0 && "End of matching notices"}
           </div>
         </main>
+        <SiteFooter />
       </div>
     </TooltipProvider>
   );
