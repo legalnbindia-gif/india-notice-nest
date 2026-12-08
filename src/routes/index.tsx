@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RegistryHome } from "@/components/site/RegistryHome";
 
-const TITLE = "The Legal Notice Board — Public notices across India";
+const TITLE = "Legal Notice Board — Public notices across India";
 const DESCRIPTION =
   "Browse recent public notice samples across India, with multilingual reading, state and category search, and publication date filters.";
 
