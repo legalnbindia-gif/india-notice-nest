@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RegistryHome } from "@/components/site/RegistryHome";
 
-const TITLE = "The Legal Notice Board — Registry layout preview";
+const TITLE = "Legal Notice Board — Registry layout preview";
 const DESCRIPTION = "Explore the trial registry layout for Legal Notice Board: looping reference notices, original-language reading, translation previews and advanced search.";
 
 export const Route = createFileRoute("/home_/newspaper_v1")({
