@@ -209,7 +209,7 @@ export function RegistryHome() {
             <span className="font-mono text-[11px] text-muted-foreground">All-India</span>
           </div>
           <h1 className="py-5 text-center font-serif text-3xl font-bold uppercase leading-tight tracking-normal sm:text-5xl lg:text-6xl">
-            The Legal Notice Board
+            Legal Notice Board
           </h1>
           <p className="-mt-2 pb-4 text-center text-xs text-muted-foreground">
             India’s permanent, searchable public notice record
