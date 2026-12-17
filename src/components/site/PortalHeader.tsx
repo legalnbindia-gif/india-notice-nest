@@ -17,6 +17,9 @@ export function PortalHeader() {
           <Wordmark />
         </Link>
         <nav className="flex items-center gap-1 sm:gap-3">
+          <Link to="/profile" className="px-2 py-2 text-xs font-medium sm:text-sm">
+            My profile
+          </Link>
           <Link
             to="/home"
             className="hidden rounded-sm px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline-block"

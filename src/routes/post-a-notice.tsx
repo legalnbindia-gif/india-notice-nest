@@ -15,7 +15,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { CATEGORIES, INDIAN_STATES, PUBLISHER_TYPES, getCategory, type CategorySlug } from "@/lib/notices";
+import {
+  CATEGORIES,
+  INDIAN_STATES,
+  PUBLISHER_TYPES,
+  getCategory,
+  type CategorySlug,
+} from "@/lib/notices";
 import {
   OBJECTION_OPTIONS,
   categoryStepSchema,
@@ -61,6 +67,8 @@ type Draft = {
   email: string;
   phone: string;
   declaration: boolean;
+  immutableAcknowledged: boolean;
+  address: string;
 };
 
 const EMPTY: Draft = {
@@ -76,6 +84,8 @@ const EMPTY: Draft = {
   email: "",
   phone: "",
   declaration: false,
+  immutableAcknowledged: false,
+  address: "",
 };
 
 function PostNotice() {
@@ -93,7 +103,9 @@ function PostNotice() {
   };
 
   const validate = (s: number) => {
-    const schema = [categoryStepSchema, detailsStepSchema, publisherStepSchema, declarationSchema][s];
+    const schema = [categoryStepSchema, detailsStepSchema, publisherStepSchema, declarationSchema][
+      s
+    ];
     const result = schema!.safeParse(draft);
     const errs = collectErrors(result);
     setErrors(errs);
@@ -121,9 +133,7 @@ function PostNotice() {
         <div className="mx-auto max-w-xl border border-foreground/80 bg-card px-6 py-12 text-center sm:px-10">
           <CircleCheckBig className="mx-auto h-12 w-12 text-seal" />
           <h1 className="mt-5 text-3xl font-semibold">Notice submitted for verification</h1>
-          <p className="mt-3 text-muted-foreground">
-            Your reference number is
-          </p>
+          <p className="mt-3 text-muted-foreground">Your reference number is</p>
           <p className="mt-1 font-mono text-xl">{reference}</p>
           <p className="mx-auto mt-6 max-w-md text-sm text-muted-foreground">
             This is a platform preview, so your notice has not been saved or published. Once live,
@@ -159,6 +169,11 @@ function PostNotice() {
           Four short steps. Your notice is verified before it joins the permanent public record.
         </p>
 
+        <p className="mt-4 border border-primary/30 bg-primary/5 p-4 text-sm">
+          Once published, your notice cannot be edited or deleted. To correct or retract it, submit
+          a new notice linked to the original notice ID from your profile.
+        </p>
+
         <ol className="mt-8 grid grid-cols-4 border-y border-foreground/80">
           {STEPS.map((label, i) => (
             <li
@@ -187,7 +202,9 @@ function PostNotice() {
         <div className="mt-8">
           {step === 0 && (
             <fieldset>
-              <legend className="font-serif text-2xl font-semibold">What kind of notice is it?</legend>
+              <legend className="font-serif text-2xl font-semibold">
+                What kind of notice is it?
+              </legend>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 {CATEGORIES.map((c) => {
                   const selected = draft.category === c.slug;
@@ -208,7 +225,9 @@ function PostNotice() {
                         {c.name}
                         {selected && <Check className="h-4 w-4 text-primary" />}
                       </span>
-                      <span className="mt-1 block text-sm text-muted-foreground">{c.description}</span>
+                      <span className="mt-1 block text-sm text-muted-foreground">
+                        {c.description}
+                      </span>
                     </button>
                   );
                 })}
@@ -220,7 +239,12 @@ function PostNotice() {
           {step === 1 && (
             <div className="space-y-5">
               <h2 className="text-2xl font-semibold">The notice</h2>
-              <Field id="title" label="Title" error={errors["title"]} hint="A short heading readers will see in search results.">
+              <Field
+                id="title"
+                label="Title"
+                error={errors["title"]}
+                hint="A short heading readers will see in search results."
+              >
                 <Input
                   id="title"
                   value={draft.title}
@@ -231,7 +255,12 @@ function PostNotice() {
               </Field>
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field id="city" label="City or town" error={errors["city"]}>
-                  <Input id="city" value={draft.city} maxLength={60} onChange={(e) => update("city", e.target.value)} />
+                  <Input
+                    id="city"
+                    value={draft.city}
+                    maxLength={60}
+                    onChange={(e) => update("city", e.target.value)}
+                  />
                 </Field>
                 <Field id="state" label="State / Union Territory" error={errors["state"]}>
                   <Select value={draft.state} onValueChange={(v) => update("state", v)}>
@@ -264,8 +293,15 @@ function PostNotice() {
                   placeholder="NOTICE is hereby given that…"
                 />
               </Field>
-              <Field id="objectionDays" label="Period for objections or claims" error={errors["objectionDays"]}>
-                <Select value={draft.objectionDays} onValueChange={(v) => update("objectionDays", v)}>
+              <Field
+                id="objectionDays"
+                label="Period for objections or claims"
+                error={errors["objectionDays"]}
+              >
+                <Select
+                  value={draft.objectionDays}
+                  onValueChange={(v) => update("objectionDays", v)}
+                >
                   <SelectTrigger id="objectionDays" className="w-full sm:w-64">
                     <SelectValue />
                   </SelectTrigger>
@@ -300,12 +336,23 @@ function PostNotice() {
               </Field>
               <Field
                 id="name"
-                label={draft.type === "company" || draft.type === "institution" ? "Name of organisation" : "Full name"}
+                label={
+                  draft.type === "company" || draft.type === "institution"
+                    ? "Name of organisation"
+                    : "Full name"
+                }
                 error={errors["name"]}
               >
-                <Input id="name" value={draft.name} maxLength={100} onChange={(e) => update("name", e.target.value)} />
+                <Input
+                  id="name"
+                  value={draft.name}
+                  maxLength={100}
+                  onChange={(e) => update("name", e.target.value)}
+                />
               </Field>
-              {(draft.type === "advocate" || draft.type === "company" || draft.type === "institution") && (
+              {(draft.type === "advocate" ||
+                draft.type === "company" ||
+                draft.type === "institution") && (
                 <Field
                   id="registration"
                   label={
@@ -327,9 +374,32 @@ function PostNotice() {
                   />
                 </Field>
               )}
+              <p className="border border-border bg-secondary p-4 text-sm">
+                The contact email will be publicly visible on your published notice. With real
+                accounts, this will be your signed-in email. This preview does not save or expose
+                your details.
+              </p>
+              <Field
+                id="address"
+                label="Postal contact address (optional)"
+                hint="Include only if you want this address to be public on your notice."
+              >
+                <Textarea
+                  id="address"
+                  maxLength={300}
+                  value={draft.address}
+                  onChange={(e) => update("address", e.target.value)}
+                />
+              </Field>
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field id="email" label="Email" error={errors["email"]}>
-                  <Input id="email" type="email" value={draft.email} maxLength={255} onChange={(e) => update("email", e.target.value)} />
+                  <Input
+                    id="email"
+                    type="email"
+                    value={draft.email}
+                    maxLength={255}
+                    onChange={(e) => update("email", e.target.value)}
+                  />
                 </Field>
                 <Field id="phone" label="Mobile number" error={errors["phone"]}>
                   <Input
@@ -349,15 +419,22 @@ function PostNotice() {
           {step === 3 && (
             <div>
               <h2 className="text-2xl font-semibold">Review your notice</h2>
-              <p className="mt-1 text-sm">Publication fee: <strong>₹100 per notice</strong> (demo pricing — no payment is taken).</p>
-              <p className="mt-1 text-sm text-muted-foreground">This is how your notice will appear on the record.</p>
+              <p className="mt-1 text-sm">
+                Publication fee: <strong>₹100 per notice</strong> (demo pricing — no payment is
+                taken).
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                This is how your notice will appear on the record.
+              </p>
               <article className="mt-5 border border-foreground/80 bg-card px-6 py-8 sm:px-10">
                 <span className="smallcaps inline-flex rounded-sm border border-primary/30 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary">
                   {getCategory(draft.category as CategorySlug).name}
                 </span>
                 <h3 className="mt-4 text-center text-2xl font-semibold">{draft.title}</h3>
                 <div className="rule-double mx-auto mt-4 max-w-[10rem]" />
-                <p className="mt-6 whitespace-pre-line font-serif text-lg leading-relaxed">{draft.body}</p>
+                <p className="mt-6 whitespace-pre-line font-serif text-lg leading-relaxed">
+                  {draft.body}
+                </p>
                 <div className="mt-8 text-right text-sm">
                   <p className="font-serif text-base font-semibold">{draft.name}</p>
                   <p className="text-muted-foreground">
@@ -370,7 +447,12 @@ function PostNotice() {
                 </div>
               </article>
               <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-3">
-                <Summary label="Objection period" value={draft.objectionDays === "0" ? "Not applicable" : `${draft.objectionDays} days`} />
+                <Summary
+                  label="Objection period"
+                  value={
+                    draft.objectionDays === "0" ? "Not applicable" : `${draft.objectionDays} days`
+                  }
+                />
                 <Summary label="Email" value={draft.email} />
                 <Summary label="Mobile" value={draft.phone} />
               </dl>
@@ -383,10 +465,30 @@ function PostNotice() {
                 />
                 <Label htmlFor="declaration" className="text-sm font-normal leading-relaxed">
                   I declare that the information in this notice is true, that I am authorised to
-                  publish it, and that I understand it will be publicly and permanently available.
+                  publish it, and that I understand it will be publicly and permanently available,
+                  including my contact email and any postal address I choose to provide.
                 </Label>
               </div>
               <FieldError msg={errors["declaration"]} />
+              {draft.address && (
+                <p className="mt-4 text-sm">Public contact address: {draft.address}</p>
+              )}
+              <div className="mt-4 flex items-start gap-3 border border-primary/30 bg-primary/5 p-4">
+                <Checkbox
+                  id="immutableAcknowledged"
+                  checked={draft.immutableAcknowledged}
+                  onCheckedChange={(v) => update("immutableAcknowledged", v === true)}
+                  className="mt-0.5"
+                />
+                <Label
+                  htmlFor="immutableAcknowledged"
+                  className="text-sm font-normal leading-relaxed"
+                >
+                  I understand that once published, this notice cannot be edited or deleted. Any
+                  correction or retraction requires a new notice linking to its original ID.
+                </Label>
+              </div>
+              <FieldError msg={errors["immutableAcknowledged"]} />
             </div>
           )}
         </div>
@@ -436,7 +538,11 @@ function Field({
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
       {children}
-      {error ? <FieldError msg={error} /> : hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {error ? (
+        <FieldError msg={error} />
+      ) : (
+        hint && <p className="text-xs text-muted-foreground">{hint}</p>
+      )}
     </div>
   );
 }

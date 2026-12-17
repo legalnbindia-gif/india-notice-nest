@@ -17,7 +17,11 @@ export const detailsStepSchema = z.object({
     .trim()
     .min(10, "Title must be at least 10 characters")
     .max(150, "Title must be under 150 characters"),
-  city: z.string().trim().min(2, "Enter a city or town").max(60, "City must be under 60 characters"),
+  city: z
+    .string()
+    .trim()
+    .min(2, "Enter a city or town")
+    .max(60, "City must be under 60 characters"),
   state: z.enum(INDIAN_STATES as unknown as [string, ...string[]], {
     errorMap: () => ({ message: "Choose a state" }),
   }),
@@ -31,7 +35,11 @@ export const detailsStepSchema = z.object({
 
 export const publisherStepSchema = z
   .object({
-    name: z.string().trim().min(2, "Enter your full name").max(100, "Name must be under 100 characters"),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Enter your full name")
+      .max(100, "Name must be under 100 characters"),
     type: z.enum(publisherTypes, { errorMap: () => ({ message: "Choose who is publishing" }) }),
     registration: z.string().trim().max(50, "Must be under 50 characters"),
     email: z.string().trim().email("Enter a valid email address").max(255),
@@ -55,6 +63,9 @@ export const publisherStepSchema = z
   });
 
 export const declarationSchema = z.object({
+  immutableAcknowledged: z.literal(true, {
+    errorMap: () => ({ message: "Confirm that published notices cannot be edited" }),
+  }),
   declaration: z.literal(true, {
     errorMap: () => ({ message: "Please confirm the declaration to continue" }),
   }),

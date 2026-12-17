@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import { ManagementProvider } from "@/components/site/ManagementProvider";
 import { Toaster } from "@/components/ui/sonner";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -88,9 +89,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content: "A permanent, searchable online home for legal public notices across India.",
       },
       { property: "og:title", content: "Legal Notice Board — India's public notice record" },
-      { property: "og:description", content: "A permanent, searchable online home for legal public notices across India." },
+      {
+        property: "og:description",
+        content: "A permanent, searchable online home for legal public notices across India.",
+      },
       { name: "twitter:title", content: "Legal Notice Board — India's public notice record" },
-      { name: "twitter:description", content: "A permanent, searchable online home for legal public notices across India." }, 
+      {
+        name: "twitter:description",
+        content: "A permanent, searchable online home for legal public notices across India.",
+      },
       { name: "author", content: "Legal Notice Board" },
       { property: "og:site_name", content: "Legal Notice Board" },
       { property: "og:type", content: "website" },
@@ -136,7 +143,9 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <ManagementProvider>
+        <Outlet />
+      </ManagementProvider>
       <Toaster />
     </QueryClientProvider>
   );

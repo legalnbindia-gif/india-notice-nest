@@ -13,15 +13,35 @@ export function SiteFooter() {
           </p>
         </div>
         <nav aria-label="Registry" className="grid content-start gap-2 text-sm">
-          <Link to="/" className="hover:underline">Recent notices</Link>
-          <Link to="/advanced-search" className="hover:underline">Advanced search</Link>
-          <Link to="/post-a-notice" className="hover:underline">Post a notice · ₹{NOTICE_PRICE_INR}</Link>
-          <Link to="/login" className="hover:underline">Log in</Link>
-          <Link to="/signup" className="hover:underline">Sign up</Link>
+          <Link to="/" className="hover:underline">
+            Recent notices
+          </Link>
+          <Link to="/advanced-search" className="hover:underline">
+            Advanced search
+          </Link>
+          <Link to="/post-a-notice" className="hover:underline">
+            Post a notice · ₹{NOTICE_PRICE_INR}
+          </Link>
+          <Link to="/profile" className="hover:underline">
+            My profile · preview
+          </Link>
+          <Link to="/admin" className="hover:underline">
+            Admin · preview
+          </Link>
+          <Link to="/login" className="hover:underline">
+            Log in
+          </Link>
+          <Link to="/signup" className="hover:underline">
+            Sign up
+          </Link>
         </nav>
         <div className="grid content-start gap-2 text-sm">
-          <Link to="/terms" className="hover:underline">Terms &amp; Conditions</Link>
-          <Link to="/privacy" className="hover:underline">Privacy Policy</Link>
+          <Link to="/terms" className="hover:underline">
+            Terms &amp; Conditions
+          </Link>
+          <Link to="/privacy" className="hover:underline">
+            Privacy Policy
+          </Link>
           <a href="mailto:hello@legalnoticeboard.com" className="hover:underline">
             hello@legalnoticeboard.com
           </a>
@@ -43,9 +63,18 @@ export function SiteMasthead() {
           Legal Notice Board
         </Link>
         <nav className="flex flex-wrap gap-3 text-muted-foreground">
-          <Link to="/advanced-search" className="hover:text-foreground">Advanced search</Link>
-          <Link to="/login" className="hover:text-foreground">Log in</Link>
-          <Link to="/signup" className="hover:text-foreground">Sign up</Link>
+          <Link to="/advanced-search" className="hover:text-foreground">
+            Advanced search
+          </Link>
+          <Link to="/profile" className="hover:text-foreground">
+            My profile
+          </Link>
+          <Link to="/login" className="hover:text-foreground">
+            Log in
+          </Link>
+          <Link to="/signup" className="hover:text-foreground">
+            Sign up
+          </Link>
         </nav>
       </div>
       <div className="border-b-4 border-double border-foreground pt-1" />

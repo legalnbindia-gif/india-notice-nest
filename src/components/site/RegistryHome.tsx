@@ -101,7 +101,9 @@ export function RegistryHome({ initial = {} }: { initial?: RegistrySearch }) {
   const [to, setTo] = useState(initial.to ?? "");
   const [extra, setExtra] = useState<Partial<Record<ExtraKey, string>>>(() =>
     Object.fromEntries(
-      (Object.keys(EXTRA_LABELS) as ExtraKey[]).flatMap((k) => (initial[k] ? [[k, initial[k]]] : [])),
+      (Object.keys(EXTRA_LABELS) as ExtraKey[]).flatMap((k) =>
+        initial[k] ? [[k, initial[k]]] : [],
+      ),
     ),
   );
   const [count, setCount] = useState(BATCH * 2);
@@ -216,8 +218,15 @@ export function RegistryHome({ initial = {} }: { initial?: RegistrySearch }) {
               </span>
             </div>
             <nav className="flex items-center gap-3 text-xs text-muted-foreground">
-              <Link to="/login" className="hover:text-foreground">Log in</Link>
-              <Link to="/signup" className="hover:text-foreground">Sign up</Link>
+              <Link to="/profile" className="hover:text-foreground">
+                My profile
+              </Link>
+              <Link to="/login" className="hover:text-foreground">
+                Log in
+              </Link>
+              <Link to="/signup" className="hover:text-foreground">
+                Sign up
+              </Link>
             </nav>
           </div>
           <h1 className="py-5 text-center font-serif text-3xl font-bold uppercase leading-tight tracking-normal sm:text-5xl lg:text-6xl">
@@ -295,7 +304,12 @@ export function RegistryHome({ initial = {} }: { initial?: RegistrySearch }) {
             <p className="mb-4 flex flex-wrap gap-2 text-xs">
               {extraEntries.map(([k, v]) => (
                 <span key={k} className="border border-border bg-card px-2 py-1">
-                  {EXTRA_LABELS[k]}: {k === "source" ? (v === "newspaper" ? "Newspaper-sourced" : "User submitted") : v}
+                  {EXTRA_LABELS[k]}:{" "}
+                  {k === "source"
+                    ? v === "newspaper"
+                      ? "Newspaper-sourced"
+                      : "User submitted"
+                    : v}
                 </span>
               ))}
             </p>
@@ -351,23 +365,22 @@ export function RegistryHome({ initial = {} }: { initial?: RegistrySearch }) {
                         </div>
                       )}
                       <div lang={display.language} className="grid">
-                        {[
-                          noticeDisplay(notice, "original"),
-                          noticeDisplay(notice, language),
-                        ].map((copy, index) => (
-                          <div
-                            key={index}
-                            aria-hidden="true"
-                            className="invisible col-start-1 row-start-1 pointer-events-none select-none"
-                          >
-                            <h3 className="mt-2 break-words font-serif text-xl font-semibold leading-snug tracking-normal">
-                              {copy.title}
-                            </h3>
-                            <p className="mt-1.5 break-words font-serif text-[15px] leading-relaxed text-foreground/85">
-                              {copy.text}
-                            </p>
-                          </div>
-                        ))}
+                        {[noticeDisplay(notice, "original"), noticeDisplay(notice, language)].map(
+                          (copy, index) => (
+                            <div
+                              key={index}
+                              aria-hidden="true"
+                              className="invisible col-start-1 row-start-1 pointer-events-none select-none"
+                            >
+                              <h3 className="mt-2 break-words font-serif text-xl font-semibold leading-snug tracking-normal">
+                                {copy.title}
+                              </h3>
+                              <p className="mt-1.5 break-words font-serif text-[15px] leading-relaxed text-foreground/85">
+                                {copy.text}
+                              </p>
+                            </div>
+                          ),
+                        )}
                         <div className="col-start-1 row-start-1">
                           <h3 className="mt-2 break-words font-serif text-xl font-semibold leading-snug tracking-normal">
                             {display.title}
@@ -410,7 +423,10 @@ export function RegistryHome({ initial = {} }: { initial?: RegistrySearch }) {
               ))}
             </div>
           )}
-          <div role="status" className="flex h-20 items-center justify-center text-sm text-muted-foreground">
+          <div
+            role="status"
+            className="flex h-20 items-center justify-center text-sm text-muted-foreground"
+          >
             {exhausted ? (
               items.length > 0 && "End of matching notices"
             ) : (

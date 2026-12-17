@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AdvancedSearchRouteImport } from './routes/advanced-search'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as LoginRouteImport } from './routes/login'
@@ -18,6 +19,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AdminApprovalsRouteImport } from './routes/admin_.approvals'
 import { Route as HomeNewspaper_v1RouteImport } from './routes/home_.newspaper_v1'
 import { Route as NoticesNoticeIdRouteImport } from './routes/notices.$noticeId'
 import { Route as PublishersPublisherIdRouteImport } from './routes/publishers.$publisherId'
@@ -26,6 +28,11 @@ import { Route as RegistryNoticeIdRouteImport } from './routes/registry.$noticeI
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdvancedSearchRoute = AdvancedSearchRouteImport.update({
@@ -68,6 +75,11 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminApprovalsRoute = AdminApprovalsRouteImport.update({
+  id: '/admin_/approvals',
+  path: '/admin/approvals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HomeNewspaper_v1Route = HomeNewspaper_v1RouteImport.update({
   id: '/home_/newspaper_v1',
   path: '/home/newspaper_v1',
@@ -91,6 +103,7 @@ const RegistryNoticeIdRoute = RegistryNoticeIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/advanced-search': typeof AdvancedSearchRoute
   '/home': typeof HomeRoute
   '/login': typeof LoginRoute
@@ -99,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/admin/approvals': typeof AdminApprovalsRoute
   '/home/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
@@ -106,6 +120,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/advanced-search': typeof AdvancedSearchRoute
   '/home': typeof HomeRoute
   '/login': typeof LoginRoute
@@ -114,6 +129,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/admin/approvals': typeof AdminApprovalsRoute
   '/home/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
@@ -122,6 +138,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/advanced-search': typeof AdvancedSearchRoute
   '/home': typeof HomeRoute
   '/login': typeof LoginRoute
@@ -130,6 +147,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/admin_/approvals': typeof AdminApprovalsRoute
   '/home_/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
@@ -139,6 +157,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/advanced-search'
     | '/home'
     | '/login'
@@ -147,6 +166,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/sitemap.xml'
     | '/terms'
+    | '/admin/approvals'
     | '/home/newspaper_v1'
     | '/notices/$noticeId'
     | '/publishers/$publisherId'
@@ -154,6 +174,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin'
     | '/advanced-search'
     | '/home'
     | '/login'
@@ -162,6 +183,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/sitemap.xml'
     | '/terms'
+    | '/admin/approvals'
     | '/home/newspaper_v1'
     | '/notices/$noticeId'
     | '/publishers/$publisherId'
@@ -169,6 +191,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/advanced-search'
     | '/home'
     | '/login'
@@ -177,6 +200,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/sitemap.xml'
     | '/terms'
+    | '/admin_/approvals'
     | '/home_/newspaper_v1'
     | '/notices/$noticeId'
     | '/publishers/$publisherId'
@@ -185,6 +209,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRoute
   AdvancedSearchRoute: typeof AdvancedSearchRoute
   HomeRoute: typeof HomeRoute
   LoginRoute: typeof LoginRoute
@@ -193,6 +218,7 @@ export interface RootRouteChildren {
   SignupRoute: typeof SignupRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsRoute: typeof TermsRoute
+  AdminApprovalsRoute: typeof AdminApprovalsRoute
   HomeNewspaper_v1Route: typeof HomeNewspaper_v1Route
   NoticesNoticeIdRoute: typeof NoticesNoticeIdRoute
   PublishersPublisherIdRoute: typeof PublishersPublisherIdRoute
@@ -206,6 +232,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/advanced-search': {
@@ -264,6 +297,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin_/approvals': {
+      id: '/admin_/approvals'
+      path: '/admin/approvals'
+      fullPath: '/admin/approvals'
+      preLoaderRoute: typeof AdminApprovalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/home_/newspaper_v1': {
       id: '/home_/newspaper_v1'
       path: '/home/newspaper_v1'
@@ -297,6 +337,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRoute,
   AdvancedSearchRoute: AdvancedSearchRoute,
   HomeRoute: HomeRoute,
   LoginRoute: LoginRoute,
@@ -305,6 +346,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignupRoute: SignupRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsRoute: TermsRoute,
+  AdminApprovalsRoute: AdminApprovalsRoute,
   HomeNewspaper_v1Route: HomeNewspaper_v1Route,
   NoticesNoticeIdRoute: NoticesNoticeIdRoute,
   PublishersPublisherIdRoute: PublishersPublisherIdRoute,
