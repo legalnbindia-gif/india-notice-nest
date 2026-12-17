@@ -2,80 +2,115 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ManagementLayout } from "@/components/site/ManagementLayout";
-import { useManagement } from "@/components/site/ManagementProvider";
-import { moderateNotice } from "@/lib/management-demo";
-import { istDateKey } from "@/lib/registry-demo";
+import { getCurrentAdmin, adminLogout } from "@/lib/server/authFns";
+import { adminQueue, adminDecide, type NoticePublic } from "@/lib/server/noticesFns";
+import { formatIstLong, LANGUAGE_LABELS, type TranslationLanguage } from "@/lib/server/util";
+import { getCategory, type CategorySlug } from "@/lib/notices";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+
+const STATUS_FILTERS = [
+  { value: "pending_review", label: "Pending review" },
+  { value: "published", label: "Published" },
+  { value: "revision_requested", label: "Revision requested" },
+  { value: "rejected", label: "Rejected" },
+  { value: "pending_payment", label: "Awaiting payment" },
+  { value: "all", label: "All" },
+] as const;
+
+const STATUS_LABELS: Record<string, string> = {
+  pending_payment: "Awaiting payment",
+  pending_review: "Awaiting review",
+  published: "Published",
+  revision_requested: "Revision requested",
+  rejected: "Rejected",
+};
+
 export const Route = createFileRoute("/admin_/approvals")({
   validateSearch: (s: Record<string, unknown>): { status?: string; q?: string } => ({
     ...(typeof s["status"] === "string" ? { status: s["status"] } : {}),
     ...(typeof s["q"] === "string" ? { q: s["q"] } : {}),
   }),
   staticData: { sitemap: false },
+  loader: async ({ deps }: { deps: { status: string; q: string } }) =>
+    adminQueue({ data: { status: deps.status, search: deps.q } }),
   head: () => ({
-    meta: [
-      { title: "Approval queue — Legal Notice Board" },
-      { name: "description", content: "Review and moderate fictional public notices." },
-      { property: "og:title", content: "Approval queue — Legal Notice Board" },
-      { property: "og:description", content: "Review the registry publication queue." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-      { name: "robots", content: "noindex" },
-    ],
+    meta: [{ title: "Approval queue — Legal Notice Board" }, { name: "robots", content: "noindex" }],
   }),
   component: ApprovalQueue,
 });
+
 function ApprovalQueue() {
-  const { state, change, ready } = useManagement();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const filter = ["Pending review", "Published", "Revision requested", "Rejected", "All"].includes(
-    search.status ?? "",
-  )
-    ? search.status!
-    : "Pending review";
+  const filter = search.status ?? "pending_review";
   const query = search.q ?? "";
+  const data = Route.useLoaderData() as NoticePublic[] | undefined;
+
   const setFilter = (status: string) =>
-    navigate({ to: ".", search: (prev) => ({ ...prev, status }), replace: true });
+    navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, status }), replace: true });
   const setQuery = (q: string) =>
-    navigate({ to: ".", search: (prev) => ({ ...prev, q }), replace: true });
+    navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, q }), replace: true });
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [checked, setChecked] = useState(false);
-  const rows = state.notices.filter(
-    (n) =>
-      (filter === "All" || n.status === filter) &&
-      `${n.id} ${n.title} ${n.publisher}`.toLowerCase().includes(query.toLowerCase()),
-  );
-  const selected = state.notices.find((n) => n.id === selectedId);
-  function decide(status: "Published" | "Revision requested" | "Rejected") {
+  const [busy, setBusy] = useState(false);
+
+  const rows = data ?? [];
+  const selected = rows.find((n) => n.id === selectedId) ?? null;
+
+  async function decide(decision: "publish" | "revision" | "reject") {
     if (!selected) return;
+    setBusy(true);
     try {
-      const next = moderateNotice(state, selected.id, status, reason, istDateKey(new Date()));
-      change(() => next);
-      toast.success(`${status} in preview`);
+      await adminDecide({ data: { noticeId: selected.id, decision, reason } });
+      toast.success(
+        decision === "publish"
+          ? "Published. The notice is now on the permanent public record."
+          : decision === "revision"
+            ? "Revision requested. The publisher can resubmit."
+            : "Notice rejected.",
+      );
       setSelectedId(null);
       setChecked(false);
       setReason("");
+      window.location.reload();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Unable to review notice.");
+      toast.error(e instanceof Error ? e.message : "Unable to record the decision.");
+    } finally {
+      setBusy(false);
     }
   }
+
   return (
     <ManagementLayout>
-      <h1 className="font-serif text-4xl font-semibold">Approval queue</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Check the publisher, notice wording and payment before publication.
-      </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-serif text-4xl font-semibold">Approval queue</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Check the publisher, notice wording and payment before publication.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          onClick={async () => {
+            await adminLogout();
+            window.location.href = "/admin/login";
+          }}
+        >
+          Log out
+        </Button>
+      </div>
+
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         <div>
           <Label htmlFor="queue-search">Search notices</Label>
           <Input
             id="queue-search"
-            placeholder="Notice ID, title or publisher"
+            placeholder="Reference, title or publisher"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -88,35 +123,34 @@ function ApprovalQueue() {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           >
-            {["Pending review", "Published", "Revision requested", "Rejected", "All"].map((s) => (
-              <option key={s}>{s}</option>
+            {STATUS_FILTERS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
             ))}
           </select>
         </div>
       </div>
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <section
-          aria-label="Notices in queue"
-          className="divide-y divide-border border border-border"
-        >
+
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
+        <section aria-label="Notices in queue" className="divide-y divide-border border border-border">
           {rows.length === 0 && (
             <p className="p-6 text-sm text-muted-foreground">No notices match these filters.</p>
           )}
           {rows.map((n) => (
-            <article
-              key={n.id}
-              className={`p-5 ${selectedId === n.id ? "bg-secondary" : "bg-card"}`}
-            >
-              <p className="font-mono text-xs text-primary">{n.id}</p>
+            <article key={n.id} className={`p-5 ${selectedId === n.id ? "bg-secondary" : "bg-card"}`}>
+              <p className="font-mono text-xs text-primary">
+                {n.reference} · {n.kind}
+              </p>
               <h2 className="mt-2 font-serif text-xl font-semibold">{n.title}</h2>
               <p className="mt-2 text-xs text-muted-foreground">
-                {n.publisher} · {n.state}
+                {n.publisherName} · {n.city}, {n.state}
               </p>
               <p className="mt-2 text-xs">
-                {n.status} · Payment: {n.payment} · {n.kind}
+                {STATUS_LABELS[n.status] ?? n.status} · Payment ₹{n.amount} ·{" "}
+                {getCategory(n.category as CategorySlug).name}
               </p>
               <Button
-                disabled={!ready}
                 variant="outline"
                 className="mt-4"
                 onClick={() => {
@@ -125,11 +159,12 @@ function ApprovalQueue() {
                   setChecked(false);
                 }}
               >
-                Review {n.id}
+                Review {n.reference}
               </Button>
             </article>
           ))}
         </section>
+
         <section
           aria-label="Notice review"
           className="border border-border bg-card p-6 lg:sticky lg:top-5"
@@ -138,48 +173,93 @@ function ApprovalQueue() {
             <div className="py-12 text-center">
               <h2 className="font-serif text-2xl">Select a notice to review</h2>
               <p className="mt-3 text-sm text-muted-foreground">
-                Publication decisions are reflected in this preview’s dashboard and profile.
+                Publication locks the notice permanently.
               </p>
             </div>
           ) : (
             <>
-              <p className="font-mono text-xs text-primary">{selected.id}</p>
+              <p className="font-mono text-xs text-primary">
+                {selected.reference} · {selected.kind}
+              </p>
               <h2 className="mt-3 font-serif text-2xl font-semibold">{selected.title}</h2>
               <p className="mt-4 whitespace-pre-line font-serif text-lg leading-relaxed">
-                {selected.text}
+                {selected.body}
               </p>
-              {selected.previousId && (
+              {selected.imageUrl && (
+                <img
+                  src={selected.imageUrl}
+                  alt="Attached to this notice"
+                  className="mt-4 max-h-60 border"
+                />
+              )}
+              {selected.previousNoticeId && (
                 <p className="mt-4 text-sm">
                   {selected.kind} of{" "}
                   <Link
                     to="/filings/$noticeId"
-                    params={{ noticeId: selected.previousId }}
-                    className="font-mono underline text-primary"
+                    params={{ noticeId: selected.previousNoticeId }}
+                    className="font-mono text-primary underline"
                   >
-                    {selected.previousId}
+                    {selected.previousNoticeId}
                   </Link>
                 </p>
               )}
               <dl className="my-6 grid gap-3 border-y border-border py-4 text-sm">
                 <div>
                   <dt className="text-muted-foreground">Publisher</dt>
-                  <dd>{selected.publisher}</dd>
+                  <dd>{selected.publisherName}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Source &amp; payment</dt>
+                  <dt className="text-muted-foreground">Contact email (consented)</dt>
+                  <dd>{selected.contactEmail}</dd>
+                </div>
+                {selected.publicAddress && (
+                  <div>
+                    <dt className="text-muted-foreground">Public postal address</dt>
+                    <dd>{selected.publicAddress}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-muted-foreground">Status</dt>
                   <dd>
-                    {selected.source === "user" ? "User submitted" : "Newspaper sourced"} ·{" "}
-                    {selected.payment}
+                    {STATUS_LABELS[selected.status] ?? selected.status} · ₹{selected.amount}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Category</dt>
-                  <dd>{selected.category}</dd>
+                  <dt className="text-muted-foreground">Objection period</dt>
+                  <dd>
+                    {selected.objectionDays === 0
+                      ? "Not applicable"
+                      : `${selected.objectionDays} days from publication`}
+                  </dd>
                 </div>
               </dl>
-              {selected.status === "Pending review" ? (
+
+              <div className="border border-border p-4">
+                <p className="text-sm font-medium">Translations (automatic, on save)</p>
+                {Object.keys(selected.translations).length === 0 ? (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {selected.translationsError
+                      ? `Translation unavailable: ${selected.translationsError}`
+                      : "No translations stored yet."}
+                  </p>
+                ) : (
+                  <ul className="mt-2 space-y-2 text-xs text-muted-foreground">
+                    {(Object.keys(selected.translations) as TranslationLanguage[]).map((lang) => (
+                      <li key={lang}>
+                        <span className="font-medium text-foreground">{LANGUAGE_LABELS[lang]}:</span>{" "}
+                        {selected.translations[lang]?.slice(0, 120)}…
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {selected.status === "pending_review" ? (
                 <>
-                  <Label htmlFor="review-reason">Reason / feedback to publisher</Label>
+                  <Label htmlFor="review-reason" className="mt-6">
+                    Reason / feedback to publisher
+                  </Label>
                   <Textarea
                     id="review-reason"
                     className="mt-2"
@@ -196,32 +276,28 @@ function ApprovalQueue() {
                     />
                     <span>
                       I have checked the publisher and wording. Publication locks this notice
-                      permanently.
+                      permanently and fixes the objection deadline on{" "}
+                      {selected.objectionDays
+                        ? `${formatIstLong(new Date(Date.now() + selected.objectionDays * 86400000))}`
+                        : "—"}{" "}
+                      if published today.
                     </span>
                   </label>
-                  {selected.payment === "Pending" && (
-                    <p className="mt-3 text-sm text-primary">
-                      Awaiting payment — publication is unavailable.
-                    </p>
-                  )}
                   <div className="mt-5 flex flex-wrap gap-2">
-                    <Button
-                      disabled={!checked || selected.payment === "Pending"}
-                      onClick={() => decide("Published")}
-                    >
-                      Approve &amp; publish
+                    <Button disabled={!checked || busy} onClick={() => decide("publish")}>
+                      {busy ? "Working…" : "Approve & publish"}
                     </Button>
-                    <Button variant="outline" onClick={() => decide("Revision requested")}>
+                    <Button variant="outline" disabled={busy} onClick={() => decide("revision")}>
                       Request revision
                     </Button>
-                    <Button variant="outline" onClick={() => decide("Rejected")}>
+                    <Button variant="outline" disabled={busy} onClick={() => decide("reject")}>
                       Reject
                     </Button>
                   </div>
                 </>
               ) : (
                 <p className="text-sm">
-                  Decision: {selected.status}
+                  Decision: {STATUS_LABELS[selected.status] ?? selected.status}
                   {selected.reason && ` — ${selected.reason}`}. Published content cannot be edited.
                 </p>
               )}

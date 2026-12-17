@@ -1,36 +1,417 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
-import { useState } from 'react';
-import { MoreHorizontal } from 'lucide-react';
-import { toast } from 'sonner';
-import { ManagementLayout, ManagementStats } from '@/components/site/ManagementLayout';
-import { useManagement } from '@/components/site/ManagementProvider';
-import { DEMO_OWNER, createLinkedNotice, recordDemoPayment, type Filing } from '@/lib/management-demo';
-import { istDateKey } from '@/lib/registry-demo';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
-export const Route = createFileRoute('/profile')({
-  validateSearch: (s: Record<string, unknown>): { tab?: string } => typeof s['tab'] === 'string' ? { tab: s['tab'] } : {},
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { MoreHorizontal } from "lucide-react";
+import { toast } from "sonner";
+import { ManagementLayout, ManagementStats } from "@/components/site/ManagementLayout";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import { getCurrentUser, logoutUser } from "@/lib/server/authFns";
+import {
+  confirmPayment,
+  createLinkedNotice,
+  myNotices,
+  myPayments,
+  startPayment,
+  type NoticePublic,
+} from "@/lib/server/noticesFns";
+import { formatIstLong } from "@/lib/server/util";
+
+type PaymentRow = {
+  id: string;
+  noticeId: string;
+  amount: number;
+  status: string;
+  gateway: string;
+  orderId: string;
+  transactionId: string | null;
+  createdAt: string;
+};
+
+export const Route = createFileRoute("/profile")({
+  validateSearch: (s: Record<string, unknown>): { tab?: string } =>
+    typeof s["tab"] === "string" ? { tab: s["tab"] } : {},
   staticData: { sitemap: false },
-  head: () => ({ meta: [{ title: 'My profile — Legal Notice Board' }, { name: 'description', content: 'Manage your notice history and previous transactions in the profile preview.' }, { property: 'og:title', content: 'My profile — Legal Notice Board' }, { property: 'og:description', content: 'Your notices and transactions.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary' }, { name: 'robots', content: 'noindex' }] }), component: ProfilePage,
+  loader: async () => {
+    const user = await getCurrentUser();
+    if (!user) return { user: null, notices: [] as NoticePublic[], payments: [] as PaymentRow[] };
+    const [notices, payments] = await Promise.all([myNotices(), myPayments()]);
+    return { user, notices, payments };
+  },
+  head: () => ({
+    meta: [
+      { title: "My profile — Legal Notice Board" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: ProfilePage,
 });
+
+const STATUS_LABELS: Record<string, string> = {
+  pending_payment: "Awaiting payment",
+  pending_review: "Awaiting review",
+  published: "Published",
+  revision_requested: "Revision requested",
+  rejected: "Rejected",
+};
+
 function ProfilePage() {
-  const { state, change, ready } = useManagement(); const { tab } = Route.useSearch();
-  const notices = state.notices.filter(n => n.owner === DEMO_OWNER); const transactions = state.transactions.filter(t => t.owner === DEMO_OWNER);
-  const [action, setAction] = useState<{ notice: Filing; kind: 'Correction' | 'Retraction' } | null>(null); const [text, setText] = useState(''); const [consent, setConsent] = useState(false); const [error, setError] = useState('');
-  function open(notice: Filing, kind: 'Correction' | 'Retraction') { setAction({ notice, kind }); setText(kind === 'Correction' ? notice.text : ''); setConsent(false); setError(''); }
-  function submit(e: React.FormEvent) {
-    e.preventDefault(); if (!action || !consent) return;
-    try { const next = createLinkedNotice(state, action.notice.id, action.kind, text, DEMO_OWNER, istDateKey(new Date())); change(() => next); setAction(null); toast.success('New linked notice added to the preview approval queue.'); } catch(e) { setError(e instanceof Error ? e.message : 'Unable to submit.'); }
+  const { user, notices, payments } = Route.useLoaderData();
+  const { tab } = Route.useSearch();
+  const navigate = useNavigate();
+  const [action, setAction] = useState<{ notice: NoticePublic; kind: "Correction" | "Retraction" } | null>(
+    null,
+  );
+  const [text, setText] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  if (!user) {
+    return (
+      <ManagementLayout>
+        <h1 className="font-serif text-4xl font-semibold">My profile</h1>
+        <p className="mt-4 max-w-xl text-sm text-muted-foreground">
+          Log in to see your notices, payments and review progress. Accounts without published
+          notices stay completely private.
+        </p>
+        <div className="mt-6 flex gap-3">
+          <Button asChild>
+            <Link to="/login" search={{ redirect: "/profile" }}>
+              Log in
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/signup" search={{ redirect: "/profile" }}>
+              Create an account
+            </Link>
+          </Button>
+        </div>
+      </ManagementLayout>
+    );
   }
-  function pay(id: string) { try { const next = recordDemoPayment(state, id, DEMO_OWNER); change(() => next); toast.success('Fictional payment recorded. No money was taken.'); } catch(e) { toast.error(e instanceof Error ? e.message : 'Unable to record.'); } }
-  return <ManagementLayout><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="smallcaps text-xs text-primary">Account preview · fictional publisher</p><h1 className="mt-2 font-serif text-4xl font-semibold">Adv. Priya Sundaram</h1><p className="mt-2 text-sm text-muted-foreground">Advocate · Bengaluru</p><p className="mt-2 text-sm">priya.sundaram@example.com</p></div><Button asChild><Link to="/post-a-notice">Post a notice · ₹100</Link></Button></div>
-    <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">This is your own account view, not a public profile. Transactions are private. Accounts without published notices remain private; only a published notice’s consented contact email is public.</p>
-    <ManagementStats items={[{ label: 'Published notices', value: notices.filter(n => n.status === 'Published').length }, { label: 'Awaiting review', value: notices.filter(n => n.status === 'Pending review').length }, { label: 'Revision requested', value: notices.filter(n => n.status === 'Revision requested').length }, { label: 'Demo payments', value: `₹${transactions.filter(t => t.status === 'Successful').reduce((s, t) => s + t.amount, 0)}` }]} />
-    <nav aria-label="Profile sections" className="flex gap-6 border-b border-border pb-3 text-sm"><Link to="/profile" search={{ tab: 'notices' }} className={tab !== 'transactions' ? 'font-semibold text-primary' : ''}>My notices ({notices.length})</Link><Link to="/profile" search={{ tab: 'transactions' }} className={tab === 'transactions' ? 'font-semibold text-primary' : ''}>Transactions ({transactions.length})</Link></nav>
-    {tab === 'transactions' ? <section className="mt-6"><h2 className="font-serif text-2xl font-semibold">Previous transactions</h2><p className="mt-2 text-xs text-muted-foreground">Fictional payment history only. Cashfree is not connected yet.</p><div className="mt-5 divide-y divide-border border border-border">{transactions.map(t => <article key={t.id} className="grid gap-3 bg-card p-5 sm:grid-cols-[minmax(0,1fr)_auto]"><div><h3 className="font-mono text-sm">{t.id}</h3><p className="mt-2 text-xs text-muted-foreground">{t.date} · Demo payment</p><Link to="/filings/$noticeId" params={{ noticeId: t.noticeId }} className="mt-2 inline-block font-mono text-xs text-primary underline">{t.noticeId}</Link></div><div><p className="font-serif text-xl">₹{t.amount}</p><p className="mt-2 text-sm">{t.status}</p></div></article>)}</div></section> : <section className="mt-6"><h2 className="font-serif text-2xl font-semibold">My notices</h2><p className="mt-2 text-sm text-muted-foreground">Once published, a notice cannot be edited or deleted. Use the three-dot menu to publish a linked correction or retraction.</p><div className="mt-5 divide-y divide-border border border-border">{notices.map(n => <article key={n.id} className="bg-card p-5"><div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3"><div><Link to="/filings/$noticeId" params={{ noticeId: n.id }} className="font-mono text-xs text-primary underline">{n.id}</Link><h3 className="mt-2 font-serif text-xl font-semibold">{n.title}</h3><p className="mt-2 text-xs text-muted-foreground">{n.date} · {n.category}</p></div>{n.status === 'Published' && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" disabled={!ready} aria-label={`Actions for ${n.id}`}><MoreHorizontal className="h-5 w-5" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => open(n, 'Correction')}>Edit with a new notice</DropdownMenuItem onSelect={() => open(n, 'Retraction')}>Retract with a new notice</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}</div><div className="mt-4 flex flex-wrap gap-2 text-xs"><span className="border border-border bg-secondary px-2 py-1">{n.status}</span><span className="border border-border px-2 py-1">Payment: {n.payment}</span><span className="border border-border px-2 py-1">{n.kind}</span></div>{n.previousId && <p className="mt-3 text-sm">Previous notice: <Link to="/filings/$noticeId" params={{ noticeId: n.previousId }} className="font-mono text-primary underline">{n.previousId}</Link></p>}{state.notices.filter(x => x.previousId === n.id && x.status === 'Published').map(x => <p key={x.id} className="mt-3 text-sm">{x.kind} published: <Link to="/filings/$noticeId" params={{ noticeId: x.id }} className="font-mono text-primary underline">{x.id}</Link></p>)}{n.reason && <p className="mt-3 text-sm">Review feedback: {n.reason}</p>}{n.payment === 'Pending' && <Button variant="outline" className="mt-4" onClick={() => pay(n.id)}>Record demo payment · ₹100</Button>}</article>)}</div></section>}
-    <Dialog open={Boolean(action)} onOpenChange={v => { if (!v) setAction(null); }}><DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto"><DialogTitle>{action?.kind === 'Correction' ? 'Edit by publishing a new notice' : 'Publish a retraction notice'}</DialogTitle><DialogDescription>The original notice is preserved. This creates a separate ₹100 notice for approval; no money is taken here.</DialogDescription>{action && <form onSubmit={submit} className="space-y-4"><p className="text-sm">Previous notice: <Link to="/filings/$noticeId" params={{ noticeId: action.notice.id }} className="font-mono text-primary underline">{action.notice.id}</Link></p><div><Label htmlFor="linked-text">{action.kind === 'Correction' ? 'Corrected notice text' : 'Retraction reason and notice text'}</Label><Textarea id="linked-text" rows={7} minLength={20} maxLength={5000} required value={text} onChange={e => setText(e.target.value)} className="mt-2" /></div><label className="flex items-start gap-3 text-sm"><input type="checkbox" required checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-1" /><span>I understand this new notice cannot be edited once published. My account email will be visible as the contact for it.</span></label>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<Button type="submit" disabled={!consent}>Submit linked notice for review</Button></form>}</DialogContent></Dialog>
-  </ManagementLayout>;
+
+  const publishedCount = notices.filter((n) => n.status === "published").length;
+  const pending = notices.filter((n) => n.status === "pending_review").length;
+  const awaitingPayment = notices.filter((n) => n.status === "pending_payment").length;
+  const paidTotal = payments
+    .filter((p) => p.status === "success")
+    .reduce((s, p) => s + p.amount, 0);
+
+  function open(notice: NoticePublic, kind: "Correction" | "Retraction") {
+    setAction({ notice, kind });
+    setText(kind === "Correction" ? notice.body : "");
+    setConsent(false);
+  }
+
+  async function submitLinked(e: React.FormEvent) {
+    e.preventDefault();
+    if (!action || !consent) return;
+    setBusy(true);
+    try {
+      const res = await createLinkedNotice({
+        data: {
+          previousNoticeId: action.notice.id,
+          kind: action.kind,
+          title: `${action.kind} of notice ${action.notice.reference} — ${action.notice.title}`.slice(
+            0,
+            150,
+          ),
+          body: text,
+        },
+      });
+      setAction(null);
+      toast.success(`New linked notice ${res.reference} submitted. Pay its fee to enter review.`);
+      await navigate({ to: "/profile" });
+      window.location.reload();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Unable to submit.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pay(noticeId: string) {
+    try {
+      const order = await startPayment({ data: { noticeId } });
+      await confirmPayment({ data: { paymentId: order.paymentId, simulate: true } });
+      toast.success("Test payment recorded. The notice has entered the approval queue.");
+      window.location.reload();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Payment could not be completed.");
+    }
+  }
+
+  return (
+    <ManagementLayout>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="smallcaps text-xs text-primary">My account</p>
+          <h1 className="mt-2 font-serif text-4xl font-semibold">{user.name}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{user.email}</p>
+        </div>
+        <div className="flex gap-3">
+          <Button asChild>
+            <Link to="/post-a-notice">Post a notice · ₹100</Link>
+          </Button>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              await logoutUser();
+              navigate({ to: "/" });
+            }}
+          >
+            Log out
+          </Button>
+        </div>
+      </div>
+      <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">
+        This is your own account view — transactions are private. You have {publishedCount}{" "}
+        published{" "}
+        {publishedCount === 1 ? "notice" : "notices"}
+        {publishedCount === 0
+          ? ", so your public profile is hidden and your email is never shown to anyone."
+          : "; your email is shown as the contact on those notices, as you consented when submitting them."}
+      </p>
+      <ManagementStats
+        items={[
+          { label: "Published notices", value: publishedCount },
+          { label: "Awaiting payment", value: awaitingPayment },
+          { label: "Awaiting review", value: pending },
+          { label: "Paid (test mode)", value: `₹${paidTotal}` },
+        ]}
+      />
+      <nav
+        aria-label="Profile sections"
+        className="flex gap-6 border-b border-border pb-3 text-sm"
+      >
+        <Link
+          to="/profile"
+          search={{ tab: "notices" }}
+          className={tab !== "transactions" ? "font-semibold text-primary" : ""}
+        >
+          My notices ({notices.length})
+        </Link>
+        <Link
+          to="/profile"
+          search={{ tab: "transactions" }}
+          className={tab === "transactions" ? "font-semibold text-primary" : ""}
+        >
+          Transactions ({payments.length})
+        </Link>
+      </nav>
+
+      {tab === "transactions" ? (
+        <section className="mt-6">
+          <h2 className="font-serif text-2xl font-semibold">Previous transactions</h2>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Every payment attempt is recorded. Test mode only — no real money moves.
+          </p>
+          <div className="mt-5 divide-y divide-border border border-border">
+            {payments.length === 0 && (
+              <p className="p-6 text-sm text-muted-foreground">No payments yet.</p>
+            )}
+            {payments.map((t) => (
+              <article
+                key={t.id}
+                className="grid gap-3 bg-card p-5 sm:grid-cols-[minmax(0,1fr)_auto]"
+              >
+                <div>
+                  <h3 className="font-mono text-sm">{t.orderId}</h3>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {new Date(t.createdAt).toLocaleString("en-IN", {
+                      timeZone: "Asia/Kolkata",
+                    })}{" "}
+                    · {t.gateway === "cashfree" ? "Cashfree (test)" : "Simulated payment"}
+                  </p>
+                  <Link
+                    to="/filings/$noticeId"
+                    params={{ noticeId: t.noticeId }}
+                    className="mt-2 inline-block font-mono text-xs text-primary underline"
+                  >
+                    {t.noticeId}
+                  </Link>
+                </div>
+                <div>
+                  <p className="font-serif text-xl">₹{t.amount}</p>
+                  <p className="mt-2 text-sm capitalize">{t.status}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <section className="mt-6">
+          <h2 className="font-serif text-2xl font-semibold">My notices</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Once published, a notice cannot be edited or deleted. Use the three-dot menu to publish
+            a linked correction or retraction.
+          </p>
+          <div className="mt-5 divide-y divide-border border border-border">
+            {notices.length === 0 && (
+              <p className="p-6 text-sm text-muted-foreground">
+                No notices yet. Post your first notice to begin.
+              </p>
+            )}
+            {notices.map((n) => (
+              <article key={n.id} className="bg-card p-5">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+                  <div>
+                    <Link
+                      to="/filings/$noticeId"
+                      params={{ noticeId: n.id }}
+                      className="font-mono text-xs text-primary underline"
+                    >
+                      {n.reference}
+                    </Link>
+                    <h3 className="mt-2 font-serif text-xl font-semibold">{n.title}</h3>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Submitted{" "}
+                      {new Date(n.submittedAt).toLocaleDateString("en-IN", {
+                        timeZone: "Asia/Kolkata",
+                      })}{" "}
+                      · {n.kind}
+                      {n.publishedAt &&
+                        ` · Published ${formatIstLong(new Date(n.publishedAt))}`}
+                    </p>
+                  </div>
+                  {n.status === "published" && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Actions for ${n.reference}`}
+                        >
+                          <MoreHorizontal className="h-5 w-5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => open(n, "Correction")}>
+                          Edit with a new notice
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => open(n, "Retraction")}>
+                          Retract with a new notice
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2 text-xs">
+                  <span className="border border-border bg-secondary px-2 py-1">
+                    {STATUS_LABELS[n.status] ?? n.status}
+                  </span>
+                  <span className="border border-border px-2 py-1">Payment: ₹{n.amount}</span>
+                  {n.translationsError && (
+                    <span className="border border-border px-2 py-1 text-muted-foreground">
+                      Translation pending
+                    </span>
+                  )}
+                </div>
+                {n.previousNoticeId && (
+                  <p className="mt-3 text-sm">
+                    Previous notice:{" "}
+                    <Link
+                      to="/filings/$noticeId"
+                      params={{ noticeId: n.previousNoticeId }}
+                      className="font-mono text-primary underline"
+                    >
+                      {n.previousNoticeId}
+                    </Link>
+                  </p>
+                )}
+                {n.reason && <p className="mt-3 text-sm">Review feedback: {n.reason}</p>}
+                {n.status === "pending_payment" && (
+                  <Button
+                    variant="outline"
+                    className="mt-4"
+                    disabled={busy}
+                    onClick={() => pay(n.id)}
+                  >
+                    Pay ₹100 (test mode)
+                  </Button>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <Dialog
+        open={Boolean(action)}
+        onOpenChange={(v) => {
+          if (!v) setAction(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto">
+          <DialogTitle>
+            {action?.kind === "Correction"
+              ? "Edit by publishing a new notice"
+              : "Publish a retraction notice"}
+          </DialogTitle>
+          <DialogDescription>
+            The original notice is preserved. This creates a separate ₹100 notice for approval; no
+            money is taken here.
+          </DialogDescription>
+          {action && (
+            <form onSubmit={submitLinked} className="space-y-4">
+              <p className="text-sm">
+                Previous notice:{" "}
+                <a
+                  href={`/filings/${action.notice.id}`}
+                  className="font-mono text-primary underline"
+                >
+                  {action.notice.id}
+                </a>
+              </p>
+              <div>
+                <Label htmlFor="linked-text">
+                  {action.kind === "Correction"
+                    ? "Corrected notice text"
+                    : "Retraction reason and notice text"}
+                </Label>
+                <Textarea
+                  id="linked-text"
+                  rows={7}
+                  minLength={20}
+                  maxLength={5000}
+                  required
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  className="mt-2"
+                />
+              </div>
+              <label className="flex items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  required
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                  className="mt-1"
+                />
+                <span>
+                  I understand this new notice cannot be edited once published. My account email
+                  will be visible as the contact for it.
+                </span>
+              </label>
+              <Button type="submit" disabled={!consent || busy}>
+                {busy ? "Submitting…" : "Submit linked notice for review"}
+              </Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </ManagementLayout>
+  );
 }

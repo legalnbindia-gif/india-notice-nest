@@ -1,93 +1,103 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ManagementLayout, ManagementStats } from "@/components/site/ManagementLayout";
-import { useManagement } from "@/components/site/ManagementProvider";
-import { dashboardMetrics, objectionCutoff } from "@/lib/management-demo";
 import { Button } from "@/components/ui/button";
+import { formatIstLong } from "@/lib/server/util";
+import { getCurrentAdmin, adminLogout } from "@/lib/server/authFns";
+import { adminDashboard as adminDashboardFn } from "@/lib/server/noticesFns";
+import { getCategory, type CategorySlug } from "@/lib/notices";
+
 export const Route = createFileRoute("/admin")({
   staticData: { sitemap: false },
-  head: () => ({
-    meta: [
-      { title: "Admin dashboard — Legal Notice Board" },
-      {
-        name: "description",
-        content: "Moderation, publication and payment overview for the registry preview.",
-      },
-      { property: "og:title", content: "Admin dashboard — Legal Notice Board" },
-      { property: "og:description", content: "Registry management preview." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  loader: async () => {
+    const admin = await getCurrentAdmin();
+    const data = admin ? await adminDashboardFn() : null;
+    return { admin, data };
+  },
+  head: () => ({ meta: [{ title: "Admin dashboard — Legal Notice Board" }, { name: "robots", content: "noindex" }] }),
   component: AdminDashboard,
 });
+
 function AdminDashboard() {
-  const { state } = useManagement();
-  const m = dashboardMetrics(state);
-  const counts = (field: "category" | "state") =>
-    Array.from(new Set(state.notices.map((n) => n[field]))).map((label) => ({
-      label,
-      count: state.notices.filter((n) => n[field] === label).length,
-    }));
+  const { admin, data } = Route.useLoaderData();
+
+  if (!admin) {
+    return (
+      <ManagementLayout>
+        <h1 className="font-serif text-4xl font-semibold">Administration console</h1>
+        <p className="mt-4 text-sm text-muted-foreground">
+          Administrator access is separate from a public account.
+        </p>
+        <Button asChild className="mt-6">
+          <Link to="/admin/login">Admin sign-in</Link>
+        </Button>
+      </ManagementLayout>
+    );
+  }
+
+  if (!data) {
+    return (
+      <ManagementLayout>
+        <p className="p-6 text-sm text-muted-foreground">Loading the registry record…</p>
+      </ManagementLayout>
+    );
+  }
+
+  const t = data.totals;
   return (
     <ManagementLayout>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="smallcaps text-xs text-primary">Registry administration</p>
           <h1 className="mt-2 font-serif text-4xl font-semibold">Dashboard</h1>
-          <p className="mt-2 text-sm text-muted-foreground">The publication record, at a glance.</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Signed in as {admin.email}. The publication record, at a glance.
+          </p>
         </div>
-        <Button asChild>
-          <Link to="/admin/approvals">Review pending notices ({m.pending})</Link>
-        </Button>
+        <div className="flex gap-3">
+          <Button asChild>
+            <Link to="/admin/approvals">Review pending notices ({t.pendingReview})</Link>
+          </Button>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              await adminLogout();
+              window.location.href = "/admin/login";
+            }}
+          >
+            Log out
+          </Button>
+        </div>
       </div>
+
       <ManagementStats
         items={[
-          { label: "Total notices", value: m.total },
-          { label: "Awaiting review", value: m.pending },
-          { label: "Published", value: m.published },
-          { label: "Revision requested", value: m.revisions },
+          { label: "Total notices", value: t.notices },
+          { label: "Awaiting payment", value: t.pendingPayment },
+          { label: "Awaiting review", value: t.pendingReview },
+          { label: "Published", value: t.published },
+          { label: "Revision requested", value: t.revisionRequested },
+          { label: "Rejected", value: t.rejected },
+          { label: "Registered users", value: t.users },
+          { label: "Avg. submission → publication", value: `${data.avgSubmissionToPublicationHours} h` },
         ]}
       />
+
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="border border-border bg-card p-5">
-          <h2 className="font-serif text-xl font-semibold">Payments · demo only</h2>
-          <p className="mt-5 font-serif text-3xl">₹{m.revenue}</p>
+          <h2 className="font-serif text-xl font-semibold">Payments (test mode)</h2>
+          <p className="mt-5 font-serif text-3xl">₹{data.payments.revenue}</p>
           <p className="text-xs text-muted-foreground">
-            Successful fictional transactions · not actual revenue
+            {data.payments.successful} successful of {data.payments.attempts} attempts ·{" "}
+            {data.payments.successRate}% success · {data.payments.failed} failed
           </p>
-          <p className="mt-4 text-sm">{m.unpaid} notices awaiting payment</p>
-          <p className="mt-2 text-sm">
-            {state.transactions.filter((t) => t.status === "Successful").length} successful
-            transactions
-          </p>
-        </section>
-        <section className="border border-border bg-card p-5">
-          <h2 className="font-serif text-xl font-semibold">Notice sources</h2>
-          {(["user", "newspaper"] as const).map((source) => (
-            <div key={source} className="mt-5">
-              <p className="flex justify-between text-sm">
-                <span>{source === "user" ? "User submitted" : "Newspaper sourced"}</span>
-                <strong>{state.notices.filter((n) => n.source === source).length}</strong>
-              </p>
-              <div className="mt-2 h-2 bg-secondary">
-                <div
-                  className="h-full bg-primary"
-                  style={{
-                    width: `${(state.notices.filter((n) => n.source === source).length / Math.max(1, m.total)) * 100}%`,
-                  }}
-                />
-              </div>
-            </div>
-          ))}
         </section>
         <section className="border border-border bg-card p-5">
           <h2 className="font-serif text-xl font-semibold">Record integrity</h2>
           <dl className="mt-5 space-y-4 text-sm">
-            {(["Correction", "Retraction", "Original"] as const).map((kind) => (
+            {Object.entries(data.byKind).map(([kind, count]) => (
               <div key={kind} className="flex justify-between">
-                <dt>{kind} notices</dt>
-                <dd>{state.notices.filter((n) => n.kind === kind).length}</dd>
+                <dt className="capitalize">{kind} notices</dt>
+                <dd className="font-mono">{count}</dd>
               </div>
             ))}
           </dl>
@@ -95,54 +105,101 @@ function AdminDashboard() {
             Published originals are never overwritten.
           </p>
         </section>
+        <section className="border border-border bg-card p-5">
+          <h2 className="font-serif text-xl font-semibold">Top publishers</h2>
+          <dl className="mt-5 divide-y divide-border">
+            {data.topPublishers.map((p) => (
+              <div key={p.name} className="flex justify-between py-2 text-sm">
+                <dt className="truncate">{p.name}</dt>
+                <dd className="font-mono">{p.count}</dd>
+              </div>
+            ))}
+            {data.topPublishers.length === 0 && (
+              <p className="text-sm text-muted-foreground">No notices yet.</p>
+            )}
+          </dl>
+        </section>
       </div>
+
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        {(["category", "state"] as const).map((field) => (
-          <section key={field} className="border border-border bg-card p-5">
-            <h2 className="font-serif text-xl font-semibold">By {field}</h2>
+        <section className="border border-border bg-card p-5">
+          <h2 className="font-serif text-xl font-semibold">Publication trend · last 12 weeks</h2>
+          <div className="mt-5 flex h-32 items-end gap-1">
+            {data.publicationTrend.map((w) => {
+              const max = Math.max(1, ...data.publicationTrend.map((x) => x.count));
+              return (
+                <div key={w.weekStart} className="flex flex-1 flex-col items-center gap-1">
+                  <div
+                    className="w-full bg-primary"
+                    style={{ height: `${(w.count / max) * 100}%`, minHeight: w.count ? 4 : 2 }}
+                    title={`${w.weekStart}: ${w.count}`}
+                  />
+                  <span className="text-[10px] text-muted-foreground">
+                    {w.weekStart.slice(5, 10)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+        <section className="border border-border bg-card p-5">
+          <h2 className="font-serif text-xl font-semibold">Upcoming objection deadlines</h2>
+          {data.upcomingObjections.length === 0 && (
+            <p className="mt-4 text-sm text-muted-foreground">No open objection windows.</p>
+          )}
+          {data.upcomingObjections.map((o) => (
+            <p key={o.id} className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
+              <a href={`/filings/${o.id}`} className="font-mono text-primary underline">
+                {o.reference}
+              </a>
+              <span>{formatIstLong(new Date(o.ends))}</span>
+            </p>
+          ))}
+        </section>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        {(
+          [
+            ["category", data.byCategory],
+            ["state", data.byState],
+          ] as const
+        ).map(([label, entries]) => (
+          <section key={label} className="border border-border bg-card p-5">
+            <h2 className="font-serif text-xl font-semibold">By {label}</h2>
             <dl className="mt-4 divide-y divide-border">
-              {counts(field).map((c) => (
-                <div key={c.label} className="flex items-center justify-between gap-4 py-3 text-sm">
-                  <dt>{c.label}</dt>
-                  <dd className="font-mono">{c.count}</dd>
+              {Object.entries(entries).map(([k, v]) => (
+                <div key={k} className="flex items-center justify-between gap-4 py-3 text-sm">
+                  <dt>
+                    {label === "category"
+                      ? getCategory(k as CategorySlug).name
+                      : k}
+                  </dt>
+                  <dd className="font-mono">{v}</dd>
                 </div>
               ))}
+              {Object.keys(entries).length === 0 && (
+                <p className="text-sm text-muted-foreground">Nothing yet.</p>
+              )}
             </dl>
           </section>
         ))}
       </div>
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className="border border-border p-5">
-          <h2 className="font-serif text-xl font-semibold">Objection &amp; claims deadlines</h2>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Publication date + specified days · IST calendar dates
-          </p>
-          {state.notices
-            .filter((n) => n.status === "Published" && n.objectionDays > 0)
-            .map((n) => (
-              <p key={n.id} className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
-                <Link
-                  to="/filings/$noticeId"
-                  params={{ noticeId: n.id }}
-                  className="font-mono text-primary underline"
-                >
-                  {n.id}
-                </Link>
-                <span>{objectionCutoff(n.date, n.objectionDays)}</span>
-              </p>
-            ))}
-        </section>
-        <section className="border border-border p-5">
-          <h2 className="font-serif text-xl font-semibold">Recent activity</h2>
-          <ul className="mt-4 space-y-3 text-sm text-muted-foreground">
-            {state.activity.slice(0, 6).map((a, i) => (
-              <li key={`${i}-${a}`} className="break-words">
-                {a}
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+
+      <section className="mt-6 border border-border p-5">
+        <h2 className="font-serif text-xl font-semibold">Recent activity</h2>
+        <ul className="mt-4 space-y-3 text-sm text-muted-foreground">
+          {data.activity.map((a) => (
+            <li key={a.id} className="break-words">
+              <span className="font-mono text-xs">
+                {new Date(a.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+              </span>{" "}
+              — {a.action.replace(/_/g, " ")} · {a.detail}
+            </li>
+          ))}
+          {data.activity.length === 0 && <li>No activity yet.</li>}
+        </ul>
+      </section>
     </ManagementLayout>
   );
 }

@@ -1,6 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Check, CircleCheckBig } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 
 import { PortalFooter, PortalHeader } from "@/components/site/PortalHeader";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { getCurrentUser } from "@/lib/server/authFns";
+import { uploadImageUrl } from "@/lib/server/cloudinaryFns";
+import { submitNotice, startPayment, confirmPayment } from "@/lib/server/noticesFns";
 import {
   CATEGORIES,
   INDIAN_STATES,
@@ -31,6 +35,7 @@ import {
   publisherStepSchema,
   type FieldErrors,
 } from "@/lib/post-notice";
+import { addDays, formatIstLong } from "@/lib/server/util";
 import { cn } from "@/lib/utils";
 
 const TITLE = "Post a legal public notice — Legal Notice Board";
@@ -39,12 +44,17 @@ const DESCRIPTION =
 
 export const Route = createFileRoute("/post-a-notice")({
   staticData: { sitemap: true },
+  loader: async () => {
+    const user = await getCurrentUser();
+    return { user };
+  },
   head: () => ({
     meta: [
       { title: TITLE },
       { name: "description", content: DESCRIPTION },
       { property: "og:title", content: TITLE },
       { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -64,11 +74,11 @@ type Draft = {
   name: string;
   type: string;
   registration: string;
-  email: string;
   phone: string;
   declaration: boolean;
   immutableAcknowledged: boolean;
   address: string;
+  image: string | null;
 };
 
 const EMPTY: Draft = {
@@ -81,18 +91,48 @@ const EMPTY: Draft = {
   name: "",
   type: "",
   registration: "",
-  email: "",
   phone: "",
   declaration: false,
   immutableAcknowledged: false,
   address: "",
+  image: null,
 };
 
 function PostNotice() {
+  const { user } = Route.useLoaderData();
+  const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [reference, setReference] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState<{ id: string; reference: string } | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  if (!user) {
+    return (
+      <Shell>
+        <div className="mx-auto max-w-xl border border-foreground/80 bg-card px-6 py-12 text-center sm:px-10">
+          <h1 className="text-3xl font-semibold">Log in to post a notice</h1>
+          <p className="mt-3 text-muted-foreground">
+            You need an account so your notice can be verified, paid for and published. Your login
+            email becomes the public contact on the notice.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Button asChild className="rounded-sm">
+              <Link to="/login" search={{ redirect: "/post-a-notice" }}>
+                Log in
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="rounded-sm">
+              <Link to="/signup" search={{ redirect: "/post-a-notice" }}>
+                Create an account
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </Shell>
+    );
+  }
 
   const update = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -112,10 +152,30 @@ function PostNotice() {
     return Object.keys(errs).length === 0;
   };
 
-  const next = () => {
+  const next = async () => {
     if (!validate(step)) return;
     if (step === STEPS.length - 1) {
-      setReference(`LNB-2026-${String(Math.floor(100000 + Math.random() * 900000))}`);
+      try {
+        const res = await submitNotice({
+          data: {
+            category: draft.category,
+            title: draft.title,
+            city: draft.city,
+            state: draft.state,
+            body: draft.body,
+            objectionDays: draft.objectionDays,
+            name: draft.name,
+            type: draft.type,
+            registration: draft.registration,
+            phone: draft.phone,
+            publicAddress: draft.address,
+            imageUrl: draft.image,
+          },
+        });
+        setSubmitted(res);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Unable to submit the notice.");
+      }
     } else {
       setStep(step + 1);
     }
@@ -127,32 +187,72 @@ function PostNotice() {
     setStep((s) => Math.max(0, s - 1));
   };
 
-  if (reference) {
+  const payNow = async (simulate: boolean) => {
+    if (!submitted) return;
+    setPayBusy(true);
+    try {
+      const order = await startPayment({ data: { noticeId: submitted.id } });
+      if (order.mode === "cashfree" && order.paymentSessionId) {
+        // Real Cashfree test checkout would be opened here with the payment
+        // session id; the sandbox is not reachable without merchant keys.
+        toast.info(
+          "Cashfree test order created. Complete it in the Cashfree test checkout, then confirm from your profile.",
+        );
+      } else {
+        await confirmPayment({ data: { paymentId: order.paymentId, simulate: true } });
+        toast.success("Test payment recorded. Your notice is now in the approval queue.");
+      }
+      navigate({ to: "/profile" });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Payment could not be completed.");
+    } finally {
+      setPayBusy(false);
+    }
+  };
+
+  const objectionEndPreview = addDays(new Date(), Number(draft.objectionDays));
+
+  async function onImagePicked(file: File | undefined) {
+    if (!file) return;
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("Could not read the file."));
+        reader.readAsDataURL(file);
+      });
+      const res = await uploadImageUrl({ data: { dataUrl, fileName: file.name } });
+      if (res.url) {
+        update("image", res.url);
+        toast.success("Image uploaded.");
+      } else {
+        toast.info(
+          "Image hosting isn't configured yet, so the notice will be saved without an image.",
+        );
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Image upload failed.");
+    }
+  }
+
+  if (submitted) {
     return (
       <Shell>
         <div className="mx-auto max-w-xl border border-foreground/80 bg-card px-6 py-12 text-center sm:px-10">
           <CircleCheckBig className="mx-auto h-12 w-12 text-seal" />
-          <h1 className="mt-5 text-3xl font-semibold">Notice submitted for verification</h1>
+          <h1 className="mt-5 text-3xl font-semibold">Notice submitted</h1>
           <p className="mt-3 text-muted-foreground">Your reference number is</p>
-          <p className="mt-1 font-mono text-xl">{reference}</p>
+          <p className="mt-1 font-mono text-xl">{submitted.reference}</p>
           <p className="mx-auto mt-6 max-w-md text-sm text-muted-foreground">
-            This is a platform preview, so your notice has not been saved or published. Once live,
-            notices are checked against the publisher's identity before they appear on the public
-            record.
+            Pay the publication fee of ₹100 (test mode) to enter the approval queue. Once published,
+            the notice is permanent and cannot be edited.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Button asChild variant="outline" className="rounded-sm">
-              <Link to="/home">Browse notices</Link>
+            <Button className="rounded-sm" disabled={payBusy} onClick={() => payNow(true)}>
+              {payBusy ? "Processing…" : "Pay ₹100 (test mode)"}
             </Button>
-            <Button
-              className="rounded-sm"
-              onClick={() => {
-                setDraft(EMPTY);
-                setStep(0);
-                setReference(null);
-              }}
-            >
-              Post another notice
+            <Button asChild variant="outline" className="rounded-sm">
+              <Link to="/profile">Pay later from my profile</Link>
             </Button>
           </div>
         </div>
@@ -297,6 +397,11 @@ function PostNotice() {
                 id="objectionDays"
                 label="Period for objections or claims"
                 error={errors["objectionDays"]}
+                hint={
+                  draft.objectionDays === "0"
+                    ? undefined
+                    : `If published today, objections would close on ${formatIstLong(objectionEndPreview)}. The final date is fixed when the notice is published.`
+                }
               >
                 <Select
                   value={draft.objectionDays}
@@ -314,6 +419,23 @@ function PostNotice() {
                   </SelectContent>
                 </Select>
               </Field>
+              <Field
+                id="image"
+                label="Supporting image (optional)"
+                hint="Uploaded to image hosting; shown on the public notice page."
+              >
+                <input
+                  ref={fileRef}
+                  id="image"
+                  type="file"
+                  accept="image/*"
+                  className="block text-sm"
+                  onChange={(e) => onImagePicked(e.target.files?.[0])}
+                />
+              </Field>
+              {draft.image && (
+                <img src={draft.image} alt="Attached to this notice" className="max-h-40 border" />
+              )}
             </div>
           )}
 
@@ -374,10 +496,11 @@ function PostNotice() {
                   />
                 </Field>
               )}
-              <p className="border border-border bg-secondary p-4 text-sm">
-                The contact email will be publicly visible on your published notice. With real
-                accounts, this will be your signed-in email. This preview does not save or expose
-                your details.
+              <p className="border border-primary/30 bg-primary/5 p-4 text-sm">
+                <strong>The email you logged in with ({user.email}) will be publicly visible on
+                this published notice</strong>{" "}
+                as the way for readers to reach you. You may optionally add a postal address below;
+                it will also be public. Nothing else from your account is shared.
               </p>
               <Field
                 id="address"
@@ -392,16 +515,11 @@ function PostNotice() {
                 />
               </Field>
               <div className="grid gap-5 sm:grid-cols-2">
-                <Field id="email" label="Email" error={errors["email"]}>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={draft.email}
-                    maxLength={255}
-                    onChange={(e) => update("email", e.target.value)}
-                  />
-                </Field>
-                <Field id="phone" label="Mobile number" error={errors["phone"]}>
+                <Field
+                  id="phone"
+                  label="Mobile number (for verification only, never shown)"
+                  error={errors["phone"]}
+                >
                   <Input
                     id="phone"
                     type="tel"
@@ -420,8 +538,7 @@ function PostNotice() {
             <div>
               <h2 className="text-2xl font-semibold">Review your notice</h2>
               <p className="mt-1 text-sm">
-                Publication fee: <strong>₹100 per notice</strong> (demo pricing — no payment is
-                taken).
+                Publication fee: <strong>₹100 per notice</strong>, paid in test mode.
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
                 This is how your notice will appear on the record.
@@ -444,17 +561,21 @@ function PostNotice() {
                   <p className="text-muted-foreground">
                     {draft.city}, {draft.state}
                   </p>
+                  <p className="text-muted-foreground">Contact: {user.email}</p>
+                  {draft.address && <p className="text-muted-foreground">{draft.address}</p>}
                 </div>
               </article>
               <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-3">
                 <Summary
                   label="Objection period"
                   value={
-                    draft.objectionDays === "0" ? "Not applicable" : `${draft.objectionDays} days`
+                    draft.objectionDays === "0"
+                      ? "Not applicable"
+                      : `${draft.objectionDays} days — closes ${formatIstLong(objectionEndPreview)} if published today`
                   }
                 />
-                <Summary label="Email" value={draft.email} />
-                <Summary label="Mobile" value={draft.phone} />
+                <Summary label="Public contact email" value={user.email} />
+                <Summary label="Public address" value={draft.address || "Not provided"} />
               </dl>
               <div className="mt-6 flex items-start gap-3 border border-border bg-secondary p-4">
                 <Checkbox
@@ -465,14 +586,12 @@ function PostNotice() {
                 />
                 <Label htmlFor="declaration" className="text-sm font-normal leading-relaxed">
                   I declare that the information in this notice is true, that I am authorised to
-                  publish it, and that I understand it will be publicly and permanently available,
-                  including my contact email and any postal address I choose to provide.
+                  publish it, and that I understand my login email ({user.email}) will be publicly
+                  and permanently visible as the contact for this notice, along with any postal
+                  address I have provided.
                 </Label>
               </div>
               <FieldError msg={errors["declaration"]} />
-              {draft.address && (
-                <p className="mt-4 text-sm">Public contact address: {draft.address}</p>
-              )}
               <div className="mt-4 flex items-start gap-3 border border-primary/30 bg-primary/5 p-4">
                 <Checkbox
                   id="immutableAcknowledged"

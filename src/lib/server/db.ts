@@ -1,0 +1,116 @@
+import type { Collections, UserDoc, AdminDoc, NoticeDoc, PaymentDoc, ActivityDoc, FindBuilder } from "./dbTypes";
+
+declare global {
+  interface ProcessEnv {
+    MONGODB_URI?: string;
+  }
+}
+
+type AnyDoc = Record<string, unknown>;
+
+/** Minimal Mongo-like collection over an array, used until MONGODB_URI is set. */
+export class MemoryCollection<T extends AnyDoc> {
+  private docs: T[] = [];
+  async insertOne(doc: T) {
+    this.docs.push(doc);
+    return { insertedId: doc["_id"] };
+  }
+  async findOne(query: Record<string, unknown>): Promise<T | null> {
+    return (
+      this.docs.find((d) =>
+        Object.entries(query).every(([k, v]) => {
+          if (v && typeof v === "object" && "$regex" in (v as object)) {
+            const re = new RegExp(
+              (v as { $regex: string }).$regex,
+              (v as { $options?: string }).$options,
+            );
+            return re.test(String(d[k] ?? ""));
+          }
+          return d[k] === v;
+        }),
+      ) ?? null
+    );
+  }
+  async updateOne(query: Record<string, unknown>, patch: { $set: Partial<T> }) {
+    const doc = await this.findOne(query);
+    if (doc) Object.assign(doc, patch.$set);
+    return { matchedCount: doc ? 1 : 0 };
+  }
+  find(query: Record<string, unknown> = {}): FindBuilder<T> {
+    const matches = this.docs.filter((d) =>
+      Object.entries(query).every(([k, v]) => d[k] === v),
+    );
+    const sortArr = (key: string, dir: 1 | -1) =>
+      [...matches].sort((a, b) =>
+        dir === 1
+          ? (a[key] as number) - (b[key] as number)
+          : (b[key] as number) - (a[key] as number),
+      );
+    return {
+      sort: (key: string, dir: 1 | -1 = 1) => ({
+        toArray: async () => sortArr(key, dir),
+        limit: (n: number) => ({ toArray: async () => sortArr(key, dir).slice(0, n) }),
+      }),
+      limit: (n: number) => ({
+        sort: (key: string, dir: 1 | -1 = 1) => ({
+          toArray: async () => sortArr(key, dir).slice(0, n),
+        }),
+        toArray: async () => matches.slice(0, n),
+      }),
+      toArray: async () => matches,
+    };
+  }
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __lnbMemory: Collections | undefined;
+}
+
+export function isMongoConfigured(): boolean {
+  return Boolean(process.env["MONGODB_URI"]);
+}
+
+let clientPromise: Promise<unknown> | undefined;
+
+async function mongoCollections(): Promise<Collections> {
+  const { MongoClient } = await import("mongodb");
+  const client = new MongoClient(process.env["MONGODB_URI"]!, {
+    serverSelectionTimeoutMS: 4000,
+    connectTimeoutMS: 4000,
+  });
+  await client.connect();
+  const db = client.db();
+  return {
+    users: db.collection<UserDoc>("users") as unknown as UserCollection,
+    admins: db.collection<AdminDoc>("admins") as unknown as AdminCollection,
+    notices: db.collection<NoticeDoc>("notices") as unknown as NoticeCollection,
+    payments: db.collection<PaymentDoc>("payments") as unknown as PaymentCollection,
+    activity: db.collection<ActivityDoc>("activity") as unknown as ActivityCollection,
+  };
+}
+type UserCollection = Collections["users"];
+type AdminCollection = Collections["admins"];
+type NoticeCollection = Collections["notices"];
+type PaymentCollection = Collections["payments"];
+type ActivityCollection = Collections["activity"];
+
+export async function getCollections(): Promise<Collections> {
+  if (isMongoConfigured()) {
+    if (!clientPromise) {
+      clientPromise = mongoCollections().catch((e) => {
+        clientPromise = undefined;
+        throw e;
+      });
+    }
+    return (await clientPromise) as Collections;
+  }
+  globalThis.__lnbMemory ??= {
+    users: new MemoryCollection<UserDoc>(),
+    admins: new MemoryCollection<AdminDoc>(),
+    notices: new MemoryCollection<NoticeDoc>(),
+    payments: new MemoryCollection<PaymentDoc>(),
+    activity: new MemoryCollection<ActivityDoc>(),
+  };
+  return globalThis.__lnbMemory;
+}
