@@ -16,10 +16,12 @@ import { Route as HomeRouteImport } from './routes/home'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PostANoticeRouteImport } from './routes/post-a-notice'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminApprovalsRouteImport } from './routes/admin_.approvals'
+import { Route as FilingsRouteImport } from './routes/filings.'
 import { Route as HomeNewspaper_v1RouteImport } from './routes/home_.newspaper_v1'
 import { Route as NoticesNoticeIdRouteImport } from './routes/notices.$noticeId'
 import { Route as PublishersPublisherIdRouteImport } from './routes/publishers.$publisherId'
@@ -60,6 +62,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
   path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
@@ -78,6 +85,11 @@ const TermsRoute = TermsRouteImport.update({
 const AdminApprovalsRoute = AdminApprovalsRouteImport.update({
   id: '/admin_/approvals',
   path: '/admin/approvals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FilingsRoute = FilingsRouteImport.update({
+  id: '/filings/',
+  path: '/filings/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HomeNewspaper_v1Route = HomeNewspaper_v1RouteImport.update({
@@ -109,9 +121,11 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
   '/privacy': typeof PrivacyRoute
+  '/profile': typeof ProfileRoute
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/filings/': typeof FilingsRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/home/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
@@ -126,9 +140,11 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
   '/privacy': typeof PrivacyRoute
+  '/profile': typeof ProfileRoute
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/filings': typeof FilingsRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/home/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
@@ -144,9 +160,11 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
   '/privacy': typeof PrivacyRoute
+  '/profile': typeof ProfileRoute
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/filings/': typeof FilingsRoute
   '/admin_/approvals': typeof AdminApprovalsRoute
   '/home_/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
@@ -163,9 +181,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/post-a-notice'
     | '/privacy'
+    | '/profile'
     | '/signup'
     | '/sitemap.xml'
     | '/terms'
+    | '/filings/'
     | '/admin/approvals'
     | '/home/newspaper_v1'
     | '/notices/$noticeId'
@@ -180,9 +200,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/post-a-notice'
     | '/privacy'
+    | '/profile'
     | '/signup'
     | '/sitemap.xml'
     | '/terms'
+    | '/filings'
     | '/admin/approvals'
     | '/home/newspaper_v1'
     | '/notices/$noticeId'
@@ -197,9 +219,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/post-a-notice'
     | '/privacy'
+    | '/profile'
     | '/signup'
     | '/sitemap.xml'
     | '/terms'
+    | '/filings/'
     | '/admin_/approvals'
     | '/home_/newspaper_v1'
     | '/notices/$noticeId'
@@ -215,9 +239,11 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   PostANoticeRoute: typeof PostANoticeRoute
   PrivacyRoute: typeof PrivacyRoute
+  ProfileRoute: typeof ProfileRoute
   SignupRoute: typeof SignupRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsRoute: typeof TermsRoute
+  FilingsRoute: typeof FilingsRoute
   AdminApprovalsRoute: typeof AdminApprovalsRoute
   HomeNewspaper_v1Route: typeof HomeNewspaper_v1Route
   NoticesNoticeIdRoute: typeof NoticesNoticeIdRoute
@@ -276,6 +302,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup': {
       id: '/signup'
       path: '/signup'
@@ -302,6 +335,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/approvals'
       fullPath: '/admin/approvals'
       preLoaderRoute: typeof AdminApprovalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/filings/': {
+      id: '/filings/'
+      path: '/filings'
+      fullPath: '/filings/'
+      preLoaderRoute: typeof FilingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/home_/newspaper_v1': {
@@ -343,9 +383,11 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   PostANoticeRoute: PostANoticeRoute,
   PrivacyRoute: PrivacyRoute,
+  ProfileRoute: ProfileRoute,
   SignupRoute: SignupRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsRoute: TermsRoute,
+  FilingsRoute: FilingsRoute,
   AdminApprovalsRoute: AdminApprovalsRoute,
   HomeNewspaper_v1Route: HomeNewspaper_v1Route,
   NoticesNoticeIdRoute: NoticesNoticeIdRoute,
