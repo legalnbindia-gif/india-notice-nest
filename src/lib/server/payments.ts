@@ -1,7 +1,12 @@
 import type { PaymentDoc } from "./dbTypes";
 import { findNotice, logActivity, updateNotice, updatePayment } from "./store";
 import { translateNoticeBody } from "./translate";
-import { cashfreeModeForGateway, verifyCashfreeOrder } from "./cashfree";
+import {
+  cashfreeModeForGateway,
+  createCashfreeRefund,
+  verifyCashfreeOrder,
+} from "./cashfree";
+import { randomUUID } from "node:crypto";
 
 /**
  * Marks a payment successful and moves its notice into review.
@@ -14,11 +19,14 @@ export async function markPaymentPaid(
 ): Promise<void> {
   if (payment.status === "success") return;
   await updatePayment(payment._id, { status: "success", transactionId });
-  await updateNotice(payment.noticeId, { status: "pending_review" });
 
-  // Best-effort translation after payment; never blocks the flow.
   const notice = await findNotice(payment.noticeId);
-  if (notice) {
+  // Only a notice still awaiting payment moves into review. A late or repeated
+  // webhook must never resurrect a rejected, approved or published notice.
+  if (notice && notice.status === "pending_payment") {
+    await updateNotice(notice._id, { status: "pending_review" });
+
+    // Best-effort translation after payment; never blocks the flow.
     try {
       const t = await translateNoticeBody(notice.body);
       await updateNotice(notice._id, {
@@ -30,12 +38,42 @@ export async function markPaymentPaid(
     }
   }
 
-  await logActivity(actor, "payment_success", `${payment.orderId} · ₹${payment.amount}`);
+  await logActivity(
+    actor,
+    "payment_success",
+    `${payment.orderId} · ₹${payment.amount}${notice ? "" : " (notice no longer exists)"}`,
+  );
 }
 
 export async function failPayment(payment: PaymentDoc): Promise<void> {
   if (payment.status !== "pending") return;
   await updatePayment(payment._id, { status: "failed" });
+}
+
+/**
+ * Refunds a successful payment. Cashfree-backed payments are refunded through
+ * the gateway; simulated ones are just marked refunded. Throws if Cashfree
+ * rejects the refund so a notice is never rejected without its money returned.
+ */
+export async function refundPayment(payment: PaymentDoc, note: string): Promise<void> {
+  if (payment.status === "refunded") return;
+  if (payment.status !== "success") return;
+
+  const mode = cashfreeModeForGateway(payment.gateway);
+  let refundId = `simrefund${randomUUID().replace(/-/g, "").slice(0, 20)}`;
+  if (mode) {
+    refundId = `refund${randomUUID().replace(/-/g, "").slice(0, 24)}`;
+    await createCashfreeRefund({
+      orderId: payment.orderId,
+      amount: payment.amount,
+      refundId,
+      note,
+      mode,
+    });
+  }
+
+  await updatePayment(payment._id, { status: "refunded", refundId, refundedAt: new Date() });
+  await logActivity("system", "payment_refunded", `${payment.orderId} · ₹${payment.amount}`);
 }
 
 /**

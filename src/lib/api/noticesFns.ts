@@ -26,7 +26,8 @@ import { liveNoticeAmount, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, obje
 import { cashfreeConfigured, createCashfreeOrder, type CashfreeMode } from "../server/cashfree";
 import type { NoticeDoc, NoticeStatus } from "../server/dbTypes";
 import { cacheGet, cacheGetOrSet, cacheSet, DEFAULT_CACHE_TTL_SECONDS } from "../server/cache";
-import { markPaymentPaid, verifyCashfreePayment } from "../server/payments";
+import { markPaymentPaid, refundPayment, verifyCashfreePayment } from "../server/payments";
+import { translateNoticeBody } from "../server/translate";
 
 export type SubmitNoticeInput = {
   category: string;
@@ -52,6 +53,7 @@ export type SubmitNoticeInput = {
 export type NoticePublic = {
   id: string;
   reference: string;
+  ownerUserId: string;
   category: string;
   subcategory: string;
   title: string;
@@ -80,12 +82,16 @@ export type NoticePublic = {
   translationsError: string | null;
   sourceLanguage: string;
   titleTranslations: Record<string, string>;
+  /** Admin queue only: what was actually paid, which can differ from the listed fee. */
+  paidAmount?: number | null;
+  paidGateway?: string | null;
 };
 
 export function toPublic(n: NoticeDoc, isOwnerOrAdmin: boolean): NoticePublic {
   return {
     id: n._id,
     reference: n.reference,
+    ownerUserId: n.ownerUserId,
     category: n.category,
     subcategory: n.subcategory ?? "",
     title: n.title,
@@ -153,9 +159,43 @@ export const submitNotice = createServerFn({ method: "POST" })
 
     if (data.draftId) {
       const existing = await findNotice(data.draftId);
-      if (!existing || existing.ownerUserId !== userId || existing.status !== "draft") {
-        throw new Error("Draft not found.");
+      if (
+        !existing ||
+        existing.ownerUserId !== userId ||
+        (existing.status !== "draft" && existing.status !== "revision_requested")
+      ) {
+        throw new Error("Notice not found.");
       }
+
+      // A revision goes straight back to review: it was already paid for.
+      if (existing.status === "revision_requested") {
+        await updateNotice(existing._id, {
+          ...fields,
+          status: "pending_review",
+          reason: null,
+        });
+        const notice = await findNotice(existing._id);
+        if (notice) {
+          try {
+            const t = await translateNoticeBody(notice.body);
+            await updateNotice(notice._id, {
+              translations: t.translations,
+              translationsError: t.error,
+            });
+          } catch {
+            /* Translation is best-effort. */
+          }
+        }
+        await logActivity(userId, "notice_resubmitted", `${existing.reference} · ${data.title}`);
+        return {
+          id: existing._id,
+          reference: existing.reference,
+          amount: 0,
+          liveAmount: 0,
+          needsPayment: false,
+        };
+      }
+
       await updateNotice(existing._id, { ...fields, status: "pending_payment", amount });
       await logActivity(userId, "notice_submitted", `${existing.reference} · ${data.title}`);
       return {
@@ -163,6 +203,7 @@ export const submitNotice = createServerFn({ method: "POST" })
         reference: existing.reference,
         amount,
         liveAmount: liveNoticeAmount(Boolean(data.imageUrl)),
+        needsPayment: true,
       };
     }
 
@@ -185,6 +226,7 @@ export const submitNotice = createServerFn({ method: "POST" })
       reference,
       amount: notice.amount,
       liveAmount: liveNoticeAmount(Boolean(data.imageUrl)),
+      needsPayment: true,
     };
   });
 
@@ -223,8 +265,12 @@ export const saveDraft = createServerFn({ method: "POST" })
 
     if (data.draftId) {
       const existing = await findNotice(data.draftId);
-      if (!existing || existing.ownerUserId !== userId || existing.status !== "draft") {
-        throw new Error("Draft not found.");
+      if (
+        !existing ||
+        existing.ownerUserId !== userId ||
+        (existing.status !== "draft" && existing.status !== "revision_requested")
+      ) {
+        throw new Error("Notice not found.");
       }
       await updateNotice(existing._id, fields);
       return { id: existing._id };
@@ -245,14 +291,20 @@ export const saveDraft = createServerFn({ method: "POST" })
     return { id: notice._id };
   });
 
-/** Loads one of the current user's drafts for editing. */
+/** Loads one of the current user's drafts (or a revision-requested notice) for editing. */
 export const getDraft = createServerFn({ method: "GET" })
   .validator((d: unknown) => d as { id: string })
   .handler(async ({ data }) => {
     const userId = await requireUserId();
     const notice = await findNotice(data.id);
-    if (!notice || notice.ownerUserId !== userId || notice.status !== "draft") return null;
-    // The owner is resuming this draft, so the private phone can come along.
+    if (
+      !notice ||
+      notice.ownerUserId !== userId ||
+      (notice.status !== "draft" && notice.status !== "revision_requested")
+    ) {
+      return null;
+    }
+    // The owner is resuming this notice, so the private phone can come along.
     return { ...toPublic(notice, true), phone: notice.phone };
   });
 
@@ -269,6 +321,12 @@ export const deleteNotice = createServerFn({ method: "POST" })
     const store = await getStore();
     const paid = await store.payments.findOne({ noticeId: notice._id, status: "success" });
     if (paid) throw new Error("This notice has a successful payment and cannot be deleted.");
+    const pending = await store.payments.findOne({ noticeId: notice._id, status: "pending" });
+    if (pending && pending.gateway !== "simulated") {
+      throw new Error(
+        "A Cashfree payment is in progress for this notice. Finish it or wait a moment before deleting.",
+      );
+    }
     await store.payments.deleteMany({ noticeId: notice._id });
     await store.notices.deleteOne({ _id: notice._id });
     await invalidatePublicCache();
@@ -310,22 +368,18 @@ export const startPayment = createServerFn({ method: "POST" })
       cashfreeMode === "production"
         ? liveNoticeAmount(Boolean(notice.imageUrl))
         : notice.amount;
-    const payment = await insertPayment({
-      noticeId: notice._id,
-      userId,
-      amount: chargeAmount,
-      status: "pending",
-      gateway: cashfreeMode
-        ? cashfreeMode === "production"
-          ? "cashfree_prod"
-          : "cashfree_test"
-        : "simulated",
-      orderId,
-      transactionId: null,
-    });
 
     if (!cashfreeMode) {
       // Stub payment: the UI confirms it and marks it paid.
+      const payment = await insertPayment({
+        noticeId: notice._id,
+        userId,
+        amount: chargeAmount,
+        status: "pending",
+        gateway: "simulated",
+        orderId,
+        transactionId: null,
+      });
       return {
         paymentId: payment._id,
         orderId,
@@ -335,6 +389,7 @@ export const startPayment = createServerFn({ method: "POST" })
       };
     }
 
+    // Create the gateway order first: if Cashfree fails, no pending payment is left behind.
     const order = await createCashfreeOrder({
       orderId,
       amount: chargeAmount,
@@ -343,6 +398,16 @@ export const startPayment = createServerFn({ method: "POST" })
       customerPhone: notice.phone,
       noticeReference: notice.reference,
       mode: cashfreeMode,
+    });
+
+    const payment = await insertPayment({
+      noticeId: notice._id,
+      userId,
+      amount: chargeAmount,
+      status: "pending",
+      gateway: cashfreeMode === "production" ? "cashfree_prod" : "cashfree_test",
+      orderId,
+      transactionId: null,
     });
 
     return {
@@ -590,7 +655,17 @@ export const adminQueue = createServerFn({ method: "GET" })
     if (status) filter.status = status;
     if (search) filter.search = search;
     const notices = await listNotices(filter);
-    return notices.map((n) => toPublic(n, true));
+    const store = await getStore();
+    const ids = notices.map((n) => n._id);
+    const paid = ids.length
+      ? await store.payments.find({ noticeId: { $in: ids }, status: "success" }).toArray()
+      : [];
+    const paidByNotice = new Map(paid.map((p) => [p.noticeId, p]));
+    return notices.map((n) => ({
+      ...toPublic(n, true),
+      paidAmount: paidByNotice.get(n._id)?.amount ?? null,
+      paidGateway: paidByNotice.get(n._id)?.gateway ?? null,
+    }));
   });
 
 export const adminDecide = createServerFn({ method: "POST" })
@@ -610,6 +685,11 @@ export const adminDecide = createServerFn({ method: "POST" })
     if (data.decision === "approve") {
       if (notice.status !== "pending_review") {
         throw new Error("Only notices awaiting review can be approved.");
+      }
+      if (data.reason.trim()) {
+        throw new Error(
+          "Clear the reason to approve, or request a revision/rejection instead.",
+        );
       }
       await updateNotice(notice._id, { status: "approved", reason: null });
       await logActivity(adminId, "notice_approved", `${notice.reference} approved`);
@@ -631,11 +711,22 @@ export const adminDecide = createServerFn({ method: "POST" })
       return { status: "published" as const };
     }
 
-    if (!data.reason.trim()) {
-      throw new Error("A reason is required to request a revision or reject a notice.");
+    if (data.reason.trim().length < 3) {
+      throw new Error(
+        "A reason of at least 3 characters is required to request a revision or reject a notice.",
+      );
     }
     const status: NoticeStatus =
       data.decision === "revision" ? "revision_requested" : "rejected";
+
+    if (status === "rejected") {
+      const paid = await (await getStore()).payments.findOne({
+        noticeId: notice._id,
+        status: "success",
+      });
+      if (paid) await refundPayment(paid, `Rejected notice ${notice.reference}`);
+    }
+
     await updateNotice(notice._id, { status, reason: data.reason.trim() });
     await logActivity(adminId, `notice_${status}`, `${notice.reference} · ${data.reason.slice(0, 80)}`);
     return { status };

@@ -2,33 +2,52 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cashfreeModeForGateway, cashfreeSecret } from "@/lib/server/cashfree";
 import { failPayment, markPaymentPaid } from "@/lib/server/payments";
+import { clientIp, enforceRateLimit } from "@/lib/server/ratelimit";
 import { getStore } from "@/lib/server/store";
 
 type CashfreeWebhook = {
   type?: string;
   data?: {
-    order?: { order_id?: string };
+    order?: { order_id?: string; order_amount?: number };
     order_id?: string;
-    payment?: { payment_status?: string; cf_payment_id?: number | string };
+    payment?: {
+      payment_status?: string;
+      cf_payment_id?: number | string;
+      payment_amount?: number;
+    };
   };
 };
+
+const MAX_WEBHOOK_BYTES = 1_000_000;
 
 export const Route = createFileRoute("/api/cashfree/webhook")({
   staticData: { sitemap: false },
   server: {
     handlers: {
       POST: async ({ request }) => {
+        try {
+          await enforceRateLimit("webhook", clientIp(request), 120, 60);
+        } catch {
+          return new Response("Too many requests", { status: 429 });
+        }
+
         const raw = await request.text();
+        if (raw.length > MAX_WEBHOOK_BYTES) {
+          return new Response("Payload too large", { status: 413 });
+        }
         const signature = request.headers.get("x-webhook-signature");
         const timestamp = request.headers.get("x-webhook-timestamp");
         if (!signature || !timestamp) {
           return Response.json({ error: "missing signature" }, { status: 400 });
         }
 
-        let payload: CashfreeWebhook;
+        let payload: CashfreeWebhook | null;
         try {
-          payload = JSON.parse(raw) as CashfreeWebhook;
+          payload = JSON.parse(raw) as CashfreeWebhook | null;
         } catch {
+          return Response.json({ error: "invalid payload" }, { status: 400 });
+        }
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
           return Response.json({ error: "invalid payload" }, { status: 400 });
         }
 
@@ -51,6 +70,17 @@ export const Route = createFileRoute("/api/cashfree/webhook")({
         const computed = Buffer.from(expected);
         if (given.length !== computed.length || !timingSafeEqual(given, computed)) {
           return Response.json({ error: "invalid signature" }, { status: 401 });
+        }
+
+        // Never trust an event whose amount doesn't match what we recorded.
+        const paidAmount = Number(
+          payload.data?.payment?.payment_amount ?? payload.data?.order?.order_amount,
+        );
+        if (Number.isFinite(paidAmount) && Math.abs(paidAmount - payment.amount) > 0.01) {
+          console.warn(
+            `Cashfree webhook amount mismatch for ${orderId}: got ${paidAmount}, expected ${payment.amount}`,
+          );
+          return Response.json({ ok: true, ignored: "amount mismatch" });
         }
 
         const paymentStatus = payload.data?.payment?.payment_status;

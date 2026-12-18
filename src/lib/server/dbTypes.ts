@@ -66,11 +66,14 @@ export type PaymentDoc = {
   noticeId: string;
   userId: string;
   amount: number;
-  status: "success" | "failed" | "pending";
+  status: "success" | "failed" | "pending" | "refunded";
   gateway: "cashfree_test" | "cashfree_prod" | "simulated";
   orderId: string;
   transactionId: string | null;
   createdAt: Date;
+  /** Set when the payment has been refunded. */
+  refundId?: string | null;
+  refundedAt?: Date | null;
 };
 
 export type ActivityDoc = {
@@ -134,10 +137,12 @@ export type ActivityCollection = {
   find(q?: Record<string, unknown>): FindBuilder<ActivityDoc>;
   insertOne(doc: ActivityDoc): Promise<unknown>;
   deleteMany(q: Record<string, unknown>): Promise<unknown>;
+  countDocuments(q?: Record<string, unknown>): Promise<number>;
 };
 
 export type SessionCollection = {
   findOne(q: Record<string, unknown>): Promise<SessionDoc | null>;
   insertOne(doc: SessionDoc): Promise<unknown>;
   deleteOne(q: Record<string, unknown>): Promise<unknown>;
+  deleteMany(q: Record<string, unknown>): Promise<unknown>;
 };

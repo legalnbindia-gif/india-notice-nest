@@ -237,7 +237,7 @@ function PublisherLink({ notice }: { notice: NoticePublic }) {  const [profile, 
       onClick={async () => {
         const user = await getCurrentUserFn();
         if (!user) return;
-        const p = await publisherProfileFn({ data: { userId: notice.id } }).catch(() => null);
+        const p = await publisherProfileFn({ data: { userId: notice.ownerUserId } }).catch(() => null);
         if (p) setProfile({ userId: p.userId, name: p.name });
       }}
     >

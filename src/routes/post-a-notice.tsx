@@ -174,7 +174,10 @@ function PostNotice() {
     liveAmount: number;
   } | null>(null);
   const [payBusy, setPayBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [imageName, setImageName] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   if (!user) {
@@ -239,9 +242,12 @@ function PostNotice() {
   };
 
   const next = async () => {
+    if (submitting) return;
     if (!validate(step)) return;
     if (step === STEPS.length - 1) {
+      setSubmitting(true);
       try {
+        const imageUrl = await uploadPendingImage();
         const res = await submitNotice({
           data: {
             category:
@@ -259,14 +265,21 @@ function PostNotice() {
             registration: draft.registration,
             phone: draft.phone,
             publicAddress: draft.address,
-            imageUrl: draft.image,
+            imageUrl,
             titleBackground: draft.titleBackground || null,
             draftId: draftId ?? undefined,
           },
         });
+        if (!res.needsPayment) {
+          toast.success("Notice resubmitted for review. No new payment is needed.");
+          navigate({ to: "/profile" });
+          return;
+        }
         setSubmitted(res);
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Unable to submit the notice.");
+      } finally {
+        setSubmitting(false);
       }
     } else {
       setStep(step + 1);
@@ -303,12 +316,16 @@ function PostNotice() {
           registration: draft.registration,
           phone: draft.phone,
           publicAddress: draft.address,
-          imageUrl: draft.image,
+          imageUrl: await uploadPendingImage(),
           titleBackground: draft.titleBackground || null,
         },
       });
       setDraftId(res.id);
-      toast.success("Draft saved. You can edit or delete it from your profile.");
+      toast.success(
+        draftId
+          ? "Changes saved."
+          : "Draft saved. You can edit or delete it from your profile.",
+      );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not save the draft.");
     }
@@ -353,24 +370,43 @@ function PostNotice() {
 
   async function onImagePicked(file: File | undefined) {
     if (!file) return;
+    // Held locally; uploaded only when the notice is submitted or the draft saved,
+    // so abandoned forms never leave orphaned images on Cloudinary.
+    setImageFile(file);
+    setImageName(file.name);
+    setImagePreview((previous) => {
+      if (previous) URL.revokeObjectURL(previous);
+      return URL.createObjectURL(file);
+    });
+  }
+
+  async function uploadPendingImage(): Promise<string | null> {
+    if (!imageFile) return draft.image;
     try {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
         reader.onerror = () => reject(new Error("Could not read the file."));
-        reader.readAsDataURL(file);
+        reader.readAsDataURL(imageFile);
       });
-      const res = await uploadImageUrl({ data: { dataUrl, fileName: file.name } });
-      if (res.url) {
-        update("image", res.url);
-        toast.success("Image uploaded.");
-      } else {
+      const res = await uploadImageUrl({ data: { dataUrl, fileName: imageFile.name } });
+      if (!res.url) {
         toast.info(
           "Image hosting isn't configured yet, so the notice will be saved without an image.",
         );
+        return null;
       }
+      setDraft((d) => ({ ...d, image: res.url }));
+      setImageFile(null);
+      setImagePreview((previous) => {
+        if (previous) URL.revokeObjectURL(previous);
+        return null;
+      });
+      toast.success("Image uploaded.");
+      return res.url;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Image upload failed.");
+      return null;
     }
   }
 
@@ -424,6 +460,14 @@ function PostNotice() {
         <p className="mt-2 text-muted-foreground">
           Four short steps. Your notice is verified before it joins the permanent public record.
         </p>
+
+        {draftNotice?.status === "revision_requested" && (
+          <p className="mt-4 border border-primary/30 bg-primary/5 p-4 text-sm">
+            Revision requested
+            {draftNotice.reason ? `: ${draftNotice.reason}` : "."} Make your changes and submit
+            again — no new payment is needed.
+          </p>
+        )}
 
         <p className="mt-4 border border-primary/30 bg-primary/5 p-4 text-sm">
           Once published, your notice cannot be edited or deleted. To correct or retract it, submit
@@ -821,8 +865,12 @@ function PostNotice() {
                   />
                 </div>
               </Field>
-              {draft.image && (
-                <img src={draft.image} alt="Attached to this notice" className="max-h-40 border" />
+              {(imagePreview ?? draft.image) && (
+                <img
+                  src={imagePreview ?? draft.image ?? undefined}
+                  alt="Attached to this notice"
+                  className="max-h-40 border"
+                />
               )}
             </div>
           )}
@@ -1030,8 +1078,12 @@ function PostNotice() {
               Save draft
             </Button>
           </div>
-          <Button onClick={next} size="lg" className="rounded-sm">
-            {step === STEPS.length - 1 ? "Submit for verification" : "Continue"}
+          <Button onClick={next} size="lg" className="rounded-sm" disabled={submitting}>
+            {step === STEPS.length - 1
+              ? submitting
+                ? "Submitting…"
+                : "Submit for verification"
+              : "Continue"}
             {step < STEPS.length - 1 && <ArrowRight className="h-4 w-4" />}
           </Button>
         </div>

@@ -155,3 +155,34 @@ export async function verifyCashfreeOrder(
     found: true,
   };
 }
+
+/** Refunds a paid order. Returns the refund id and Cashfree's refund status. */
+export async function createCashfreeRefund(params: {
+  orderId: string;
+  amount: number;
+  refundId: string;
+  note: string;
+  mode: CashfreeMode;
+}): Promise<{ refundId: string; status: string | null }> {
+  const res = await fetch(
+    `${BASE_URLS[params.mode]}/orders/${encodeURIComponent(params.orderId)}/refunds`,
+    {
+      method: "POST",
+      headers: authHeaders(params.mode),
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        refund_amount: params.amount,
+        refund_id: params.refundId,
+        refund_note: params.note.slice(0, 100),
+      }),
+    },
+  );
+  // 409: this refund_id was already created (safe retry).
+  if (res.status === 409) return { refundId: params.refundId, status: "ALREADY_EXISTS" };
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Cashfree refund failed (${res.status}): ${body.slice(0, 200)}`);
+  }
+  const json = (await res.json()) as { refund_id?: string; refund_status?: string };
+  return { refundId: json.refund_id ?? params.refundId, status: json.refund_status ?? null };
+}

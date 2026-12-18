@@ -6,6 +6,11 @@ const DESCRIPTION = "Sign up to Legal Notice Board to publish and manage public 
 
 export const Route = createFileRoute("/signup")({
   staticData: { sitemap: true },
+  validateSearch: (s: Record<string, unknown>): { redirect?: string } => {
+    // Only same-site paths are accepted, never an external URL.
+    const redirect = typeof s["redirect"] === "string" ? s["redirect"] : "";
+    return redirect.startsWith("/") && !redirect.startsWith("//") ? { redirect } : {};
+  },
   head: () => ({
     meta: [
       { title: TITLE },
@@ -16,5 +21,10 @@ export const Route = createFileRoute("/signup")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: () => <AuthForm mode="signup" />,
+  component: SignupPage,
 });
+
+function SignupPage() {
+  const { redirect } = Route.useSearch();
+  return <AuthForm mode="signup" redirectTo={redirect ?? "/profile"} />;
+}

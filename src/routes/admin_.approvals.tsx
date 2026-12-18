@@ -3,23 +3,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ManagementLayout } from "@/components/site/ManagementLayout";
 import { getCurrentAdmin, adminLogout } from "@/lib/api/authFns";
-import { adminQueue, adminDecide, adminPublishAllApproved, type NoticePublic } from "@/lib/api/noticesFns";
+import { adminQueue, adminDecide, type NoticePublic } from "@/lib/api/noticesFns";
 import { formatIstDateTime, formatIstLong, LANGUAGE_LABELS, type TranslationLanguage, readableTextColor } from "@/lib/util";
 import { categoryLabel } from "@/lib/notices";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-
-const STATUS_FILTERS = [
-  { value: "pending_review", label: "Pending review" },
-  { value: "approved", label: "Approved · awaiting registry" },
-  { value: "published", label: "Published" },
-  { value: "revision_requested", label: "Revision requested" },
-  { value: "rejected", label: "Rejected" },
-  { value: "pending_payment", label: "Awaiting payment" },
-  { value: "all", label: "All" },
-] as const;
 
 const STATUS_LABELS: Record<string, string> = {
   draft: "Draft",
@@ -32,19 +22,15 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export const Route = createFileRoute("/admin_/approvals")({
-  validateSearch: (s: Record<string, unknown>): { status?: string; q?: string } => ({
-    ...(typeof s["status"] === "string" ? { status: s["status"] } : {}),
-    ...(typeof s["q"] === "string" ? { q: s["q"] } : {}),
-  }),
+  validateSearch: (s: Record<string, unknown>): { q?: string } =>
+    typeof s["q"] === "string" && s["q"] ? { q: s["q"] } : {},
   staticData: { sitemap: false },
-  loaderDeps: ({ search }) => ({
-    status: search.status ?? "pending_review",
-    q: search.q ?? "",
-  }),
-  loader: async ({ deps }: { deps: { status: string; q: string } }) => {
+  loaderDeps: ({ search }) => ({ q: search.q ?? "" }),
+  loader: async ({ deps }: { deps: { q: string } }) => {
     const admin = await getCurrentAdmin();
     if (!admin) throw redirect({ to: "/admin/login" });
-    return adminQueue({ data: { status: deps.status, search: deps.q } });
+    // The queue is only for notices awaiting review.
+    return adminQueue({ data: { status: "pending_review", search: deps.q } });
   },
   head: () => ({
     meta: [{ title: "Approval queue — Legal Notice Board" }, { name: "robots", content: "noindex" }],
@@ -55,20 +41,16 @@ export const Route = createFileRoute("/admin_/approvals")({
 function ApprovalQueue() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const filter = search.status ?? "pending_review";
   const query = search.q ?? "";
   const data = Route.useLoaderData() as NoticePublic[] | undefined;
 
-  const setFilter = (status: string) =>
-    navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, status }), replace: true });
   const setQuery = (q: string) =>
-    navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, q }), replace: true });
+    navigate({ to: ".", search: q ? { q } : {}, replace: true });
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [bulkBusy, setBulkBusy] = useState(false);
 
   const rows = data ?? [];
   const selected = rows.find((n) => n.id === selectedId) ?? null;
@@ -128,57 +110,12 @@ function ApprovalQueue() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <div>
-          <Label htmlFor="queue-status">Review status</Label>
-          <select
-            id="queue-status"
-            className="h-10 w-full border border-input bg-background px-3 text-sm"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            {STATUS_FILTERS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
-
-      {filter === "approved" && rows.length > 0 && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border border-primary/30 bg-primary/5 p-4">
-          <p className="text-sm">
-            {rows.length} approved notice{rows.length === 1 ? "" : "s"} waiting to be added to the
-            registry.
-          </p>
-          <Button
-            disabled={bulkBusy}
-            onClick={async () => {
-              setBulkBusy(true);
-              try {
-                const res = await adminPublishAllApproved();
-                toast.success(
-                  `${res.published} notice${res.published === 1 ? "" : "s"} added to the registry.`,
-                );
-                window.location.reload();
-              } catch (e) {
-                toast.error(
-                  e instanceof Error ? e.message : "Unable to publish the approved notices.",
-                );
-              } finally {
-                setBulkBusy(false);
-              }
-            }}
-          >
-            {bulkBusy ? "Publishing…" : `Add all ${rows.length} to the registry`}
-          </Button>
-        </div>
-      )}
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
         <section aria-label="Notices in queue" className="divide-y divide-border border border-border">
           {rows.length === 0 && (
-            <p className="p-6 text-sm text-muted-foreground">No notices match these filters.</p>
+            <p className="p-6 text-sm text-muted-foreground">No notices are awaiting review.</p>
           )}
           {rows.map((n) => (
             <article key={n.id} className={`p-5 ${selectedId === n.id ? "bg-secondary" : "bg-card"}`}>
@@ -199,7 +136,8 @@ function ApprovalQueue() {
                 {n.publisherName} · {n.city}, {n.state}
               </p>
               <p className="mt-2 text-xs">
-                {STATUS_LABELS[n.status] ?? n.status} · Payment ₹{n.amount} ·{" "}
+                {STATUS_LABELS[n.status] ?? n.status} · Fee ₹{n.amount} ·{" "}
+                {n.paidAmount != null ? `Paid ₹${n.paidAmount}` : "Not paid"} ·{" "}
                 {categoryLabel(n.category)}
                 {n.subcategory ? ` · ${n.subcategory}` : ""}
               </p>
@@ -223,7 +161,7 @@ function ApprovalQueue() {
 
         <section
           aria-label="Notice review"
-          className="border border-border bg-card p-6 lg:sticky lg:top-5"
+          className="border border-border bg-card p-6 lg:sticky lg:top-5 lg:max-h-[calc(100vh-2.5rem)] lg:overflow-y-auto"
         >
           {!selected ? (
             <div className="py-12 text-center">
@@ -289,8 +227,24 @@ function ApprovalQueue() {
                 )}
                 <div>
                   <dt className="text-muted-foreground">Status</dt>
+                  <dd>{STATUS_LABELS[selected.status] ?? selected.status}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Listed fee</dt>
+                  <dd>₹{selected.amount}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Paid</dt>
                   <dd>
-                    {STATUS_LABELS[selected.status] ?? selected.status} · ₹{selected.amount}
+                    {selected.paidAmount != null
+                      ? `₹${selected.paidAmount} (${
+                          selected.paidGateway === "cashfree_prod"
+                            ? "Cashfree live"
+                            : selected.paidGateway === "cashfree_test"
+                              ? "Cashfree test"
+                              : "simulated"
+                        })`
+                      : "Not paid"}
                   </dd>
                 </div>
                 <div>
@@ -343,8 +297,13 @@ function ApprovalQueue() {
                     className="mt-2"
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder="Required for a revision request or rejection"
+                    placeholder="Required (3+ characters) for a revision request or rejection"
                   />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {reason.trim()
+                      ? "With a reason entered, approve is disabled. Use Request revision or Reject."
+                      : "Leave empty to approve, or write at least 3 characters to request a revision or reject."}
+                  </p>
                   {selected.status === "pending_review" ? (
                     <>
                       <label className="mt-4 flex items-start gap-3 text-sm">
@@ -361,14 +320,25 @@ function ApprovalQueue() {
                         </span>
                       </label>
                       <div className="mt-5 flex flex-wrap gap-2">
-                        <Button disabled={!checked || busy} onClick={() => decide("approve")}>
+                        <Button
+                          disabled={!checked || busy || reason.trim().length > 0}
+                          onClick={() => decide("approve")}
+                        >
                           {busy ? "Working…" : "Approve"}
                         </Button>
-                        <Button variant="outline" disabled={busy} onClick={() => decide("revision")}>
+                        <Button
+                          variant="outline"
+                          disabled={busy || reason.trim().length < 3}
+                          onClick={() => decide("revision")}
+                        >
                           Request revision
                         </Button>
-                        <Button variant="outline" disabled={busy} onClick={() => decide("reject")}>
-                          Reject
+                        <Button
+                          variant="outline"
+                          disabled={busy || reason.trim().length < 3}
+                          onClick={() => decide("reject")}
+                        >
+                          Reject &amp; refund
                         </Button>
                       </div>
                     </>

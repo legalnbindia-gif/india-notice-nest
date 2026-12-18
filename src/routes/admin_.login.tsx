@@ -10,7 +10,7 @@ const TITLE = "Admin login — Legal Notice Board";
 
 export const Route = createFileRoute("/admin_/login")({
   validateSearch: (s: Record<string, unknown>): { first?: string } =>
-    s["first"] === "1" ? { first: "1" } : {},
+    String(s["first"] ?? "") === "1" ? { first: "1" } : {},
   staticData: { sitemap: false },
   head: () => ({
     meta: [

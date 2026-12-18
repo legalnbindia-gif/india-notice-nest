@@ -62,6 +62,8 @@ function newToken(): string {
 export async function issueSession(kind: "user" | "admin", subjectId: string): Promise<string> {
   const token = newToken();
   const store = await getStore();
+  // Opportunistic cleanup of expired sessions.
+  await store.sessions.deleteMany({ expiresAt: { $lt: new Date() } }).catch(() => undefined);
   await store.sessions.insertOne({
     _id: token,
     kind,

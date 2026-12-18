@@ -27,9 +27,6 @@ export function SiteFooter() {
           <Link to="/post-a-notice" className="hover:underline">
             Post a notice · ₹{NOTICE_PRICE_INR}
           </Link>
-          <Link to="/admin" className="hover:underline">
-            Admin · preview
-          </Link>
           <Link to="/login" className="hover:underline">
             Log in
           </Link>

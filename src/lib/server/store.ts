@@ -56,11 +56,13 @@ export type Store = {
     };
     insertOne(doc: ActivityDoc): Promise<unknown>;
     deleteMany(q: Record<string, unknown>): Promise<unknown>;
+    countDocuments(q?: Record<string, unknown>): Promise<number>;
   };
   sessions: {
     findOne(q: Record<string, unknown>): Promise<SessionDoc | null>;
     insertOne(doc: SessionDoc): Promise<unknown>;
     deleteOne(q: Record<string, unknown>): Promise<unknown>;
+    deleteMany(q: Record<string, unknown>): Promise<unknown>;
   };
 };
 
@@ -74,10 +76,14 @@ export async function logActivity(actor: string, action: string, detail: string)
   await s.activity.insertOne(doc);
 
   // Keep the log bounded: at 500 entries, prune back to the newest 100.
-  const all = await s.activity.find({}).sort("at", -1).toArray();
-  if (all.length >= ACTIVITY_LIMIT) {
-    const stale = all.slice(ACTIVITY_KEEP_AFTER_PRUNE).map((a) => a._id);
-    if (stale.length > 0) await s.activity.deleteMany({ _id: { $in: stale } });
+  const count = await s.activity.countDocuments({});
+  if (count >= ACTIVITY_LIMIT) {
+    const keep = await s.activity
+      .find({})
+      .sort("at", -1)
+      .limit(ACTIVITY_KEEP_AFTER_PRUNE)
+      .toArray();
+    await s.activity.deleteMany({ _id: { $nin: keep.map((a) => a._id) } });
   }
 }
 

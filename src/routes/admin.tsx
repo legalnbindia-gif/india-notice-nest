@@ -1,9 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { toast } from "sonner";
 import { ManagementLayout, ManagementStats } from "@/components/site/ManagementLayout";
 import { Button } from "@/components/ui/button";
 import { formatIstLong } from "@/lib/util";
 import { getCurrentAdmin, adminLogout } from "@/lib/api/authFns";
-import { adminDashboard as adminDashboardFn } from "@/lib/api/noticesFns";
+import { adminDashboard as adminDashboardFn, adminPublishAllApproved } from "@/lib/api/noticesFns";
 import { categoryLabel } from "@/lib/notices";
 
 export const Route = createFileRoute("/admin")({
@@ -19,6 +21,7 @@ export const Route = createFileRoute("/admin")({
 
 function AdminDashboard() {
   const { admin, data } = Route.useLoaderData();
+  const [publishing, setPublishing] = useState(false);
 
   if (!admin) {
     return (
@@ -68,6 +71,36 @@ function AdminDashboard() {
           </Button>
         </div>
       </div>
+
+      {t.approved > 0 && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border border-primary/30 bg-primary/5 p-4">
+          <p className="text-sm">
+            {t.approved} approved notice{t.approved === 1 ? "" : "s"} waiting to be added to the
+            registry.
+          </p>
+          <Button
+            disabled={publishing}
+            onClick={async () => {
+              setPublishing(true);
+              try {
+                const res = await adminPublishAllApproved();
+                toast.success(
+                  `${res.published} notice${res.published === 1 ? "" : "s"} added to the registry.`,
+                );
+                window.location.reload();
+              } catch (e) {
+                toast.error(
+                  e instanceof Error ? e.message : "Unable to publish the approved notices.",
+                );
+              } finally {
+                setPublishing(false);
+              }
+            }}
+          >
+            {publishing ? "Publishing…" : `Add all ${t.approved} to the registry`}
+          </Button>
+        </div>
+      )}
 
       <ManagementStats
         items={[

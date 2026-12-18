@@ -184,12 +184,6 @@ export function AuthForm({
             </Link>
             . Notices you publish display your login email as the public contact.
           </p>
-          <p className="mt-4 text-xs text-muted-foreground">
-            Registry staff?{" "}
-            <Link to="/admin/login" className="text-primary underline">
-              Sign in to the administration console
-            </Link>
-          </p>
         </section>
       </main>
     </div>

@@ -8,6 +8,18 @@ declare global {
 
 type AnyDoc = Record<string, unknown>;
 
+/** Minimal Mongo-style matcher for memory fallback queries. */
+function matchesValue(value: unknown, condition: unknown): boolean {
+  if (condition && typeof condition === "object" && !Array.isArray(condition)) {
+    const c = condition as Record<string, unknown>;
+    if ("$in" in c) return ((c["$in"] as unknown[]) ?? []).includes(value);
+    if ("$nin" in c) return !((c["$nin"] as unknown[]) ?? []).includes(value);
+    if ("$lt" in c) return (value as number) < (c["$lt"] as number);
+    if ("$gt" in c) return (value as number) > (c["$gt"] as number);
+  }
+  return value === condition;
+}
+
 /** Minimal Mongo-like collection over an array, used until MONGODB_URI is set. */
 export class MemoryCollection<T extends AnyDoc> {
   private docs: T[] = [];
@@ -44,20 +56,20 @@ export class MemoryCollection<T extends AnyDoc> {
     return { deletedCount: index >= 0 ? 1 : 0 };
   }
   async deleteMany(query: Record<string, unknown>) {
-    const matches = (doc: T) =>
-      Object.entries(query).every(([key, value]) => {
-        if (value && typeof value === "object" && "$in" in (value as object)) {
-          return ((value as { $in: unknown[] }).$in ?? []).includes(doc[key]);
-        }
-        return doc[key] === value;
-      });
     const before = this.docs.length;
-    this.docs = this.docs.filter((doc) => !matches(doc));
+    this.docs = this.docs.filter(
+      (doc) => !Object.entries(query).every(([key, value]) => matchesValue(doc[key], value)),
+    );
     return { deletedCount: before - this.docs.length };
+  }
+  async countDocuments(query: Record<string, unknown> = {}) {
+    return this.docs.filter((doc) =>
+      Object.entries(query).every(([key, value]) => matchesValue(doc[key], value)),
+    ).length;
   }
   find(query: Record<string, unknown> = {}): FindBuilder<T> {
     const matches = this.docs.filter((d) =>
-      Object.entries(query).every(([k, v]) => d[k] === v),
+      Object.entries(query).every(([k, v]) => matchesValue(d[k], v)),
     );
     const sortArr = (key: string, dir: 1 | -1) =>
       [...matches].sort((a, b) =>
@@ -84,13 +96,14 @@ export class MemoryCollection<T extends AnyDoc> {
 declare global {
   // eslint-disable-next-line no-var
   var __lnbMemory: Collections | undefined;
+  // Kept on globalThis so Vite HMR reloads reuse one client instead of leaking connections.
+  // eslint-disable-next-line no-var
+  var __lnbMongo: Promise<unknown> | undefined;
 }
 
 export function isMongoConfigured(): boolean {
   return Boolean(process.env["MONGODB_URI"]);
 }
-
-let clientPromise: Promise<unknown> | undefined;
 
 async function mongoCollections(): Promise<Collections> {
   const { MongoClient } = await import("mongodb");
@@ -100,6 +113,11 @@ async function mongoCollections(): Promise<Collections> {
   });
   await client.connect();
   const db = client.db();
+  // Expired sessions are removed by MongoDB automatically.
+  await db
+    .collection("sessions")
+    .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+    .catch(() => undefined);
   return {
     users: db.collection<UserDoc>("users") as unknown as UserCollection,
     admins: db.collection<AdminDoc>("admins") as unknown as AdminCollection,
@@ -118,13 +136,11 @@ type SessionCollection = Collections["sessions"];
 
 export async function getCollections(): Promise<Collections> {
   if (isMongoConfigured()) {
-    if (!clientPromise) {
-      clientPromise = mongoCollections().catch((e) => {
-        clientPromise = undefined;
-        throw e;
-      });
-    }
-    return (await clientPromise) as Collections;
+    globalThis.__lnbMongo ??= mongoCollections().catch((e) => {
+      globalThis.__lnbMongo = undefined;
+      throw e;
+    });
+    return (await globalThis.__lnbMongo) as Collections;
   }
   globalThis.__lnbMemory ??= {
     users: new MemoryCollection<UserDoc>(),

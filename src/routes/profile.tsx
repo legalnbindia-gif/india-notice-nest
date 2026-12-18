@@ -100,6 +100,7 @@ function ProfilePage() {
   const [text, setText] = useState("");
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [payBusy, setPayBusy] = useState(false);
   const [txPage, setTxPage] = useState(1);
   const [ntPage, setNtPage] = useState(1);
   const [txStatus, setTxStatus] = useState("all");
@@ -249,6 +250,8 @@ function ProfilePage() {
   }
 
   async function pay(noticeId: string, provider: PaymentProvider) {
+    if (payBusy) return;
+    setPayBusy(true);
     try {
       const order = await startPayment({ data: { noticeId, provider } });
       if (provider !== "stub") {
@@ -267,16 +270,22 @@ function ProfilePage() {
       window.location.reload();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Payment could not be completed.");
+    } finally {
+      setPayBusy(false);
     }
   }
 
   async function verifyPending(paymentId: string) {
+    if (payBusy) return;
+    setPayBusy(true);
     try {
       await confirmPayment({ data: { paymentId, simulate: false } });
       toast.success("Payment verified. The notice has entered the approval queue.");
       window.location.reload();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not verify the payment.");
+    } finally {
+      setPayBusy(false);
     }
   }
 
@@ -622,6 +631,13 @@ function ProfilePage() {
                               {deleteControl(n.id)}
                             </div>
                           )}
+                          {n.status === "revision_requested" && (
+                            <Button asChild variant="outline" size="sm">
+                              <Link to="/post-a-notice" search={{ draft: n.id }}>
+                                Edit &amp; resubmit
+                              </Link>
+                            </Button>
+                          )}
                           {n.status === "pending_payment" && (
                             <div className="mt-1">{deleteControl(n.id)}</div>
                           )}
@@ -697,7 +713,7 @@ function ProfilePage() {
                       Soon to be added to the registry
                     </span>
                   )}
-                  <span className="border border-border px-2 py-1">Payment: ₹{n.amount}</span>
+                  <span className="border border-border px-2 py-1">Fee: ₹{n.amount}</span>
                   {n.translationsError && (
                     <span className="border border-border px-2 py-1 text-muted-foreground">
                       Translation pending
@@ -727,18 +743,25 @@ function ProfilePage() {
                     {deleteControl(n.id)}
                   </div>
                 )}
+                {n.status === "revision_requested" && (
+                  <Button asChild variant="outline" size="sm" className="mt-4">
+                    <Link to="/post-a-notice" search={{ draft: n.id }}>
+                      Edit &amp; resubmit
+                    </Link>
+                  </Button>
+                )}
                 {n.status === "pending_payment" && (
                   <div className="mt-4 flex flex-col items-start gap-2">
                     <Button
                       variant="outline"
-                      disabled={busy}
+                      disabled={busy || payBusy}
                       onClick={() => pay(n.id, "cashfree_test")}
                     >
                       Pay ₹{n.amount} · Cashfree (test)
                     </Button>
                     <Button
                       variant="outline"
-                      disabled={busy}
+                      disabled={busy || payBusy}
                       onClick={() => pay(n.id, "cashfree_prod")}
                     >
                       Pay ₹{liveNoticeAmount(Boolean(n.imageUrl))} · Cashfree (live)
@@ -746,7 +769,7 @@ function ProfilePage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      disabled={busy}
+                      disabled={busy || payBusy}
                       onClick={() => pay(n.id, "stub")}
                     >
                       Stub payment — confirm and mark as paid
@@ -756,7 +779,7 @@ function ProfilePage() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          disabled={busy}
+                          disabled={busy || payBusy}
                           onClick={() => {
                             const pendingPayment = pendingGatewayPayments.get(n.id);
                             if (pendingPayment) void verifyPending(pendingPayment.id);

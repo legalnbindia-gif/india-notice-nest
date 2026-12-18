@@ -19,6 +19,7 @@ import {
   logActivity,
 } from "../server/store";
 import { verifyPassword } from "../server/auth";
+import { enforceRateLimit } from "../server/ratelimit";
 
 export type SessionUser = { id: string; email: string; name: string };
 export type SessionAdmin = { id: string; email: string };
@@ -63,6 +64,7 @@ export const signupUser = createServerFn({ method: "POST" })
     const name = data.name.trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Enter a valid email address.");
     if (data.password.length < 8) throw new Error("Use at least 8 characters for your password.");
+    await enforceRateLimit("signup", email, 5, 60);
     if (name.length < 2) throw new Error("Enter your full name.");
     const existing = await findUserByEmail(email);
     if (existing) throw new Error("An account with this email already exists. Please log in.");
@@ -77,6 +79,7 @@ export const loginUser = createServerFn({ method: "POST" })
   .validator((d: unknown) => d as { email: string; password: string })
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
+    await enforceRateLimit("login", email, 8, 60);
     const user = await findUserByEmail(email);
     if (!user || !verifyPassword(data.password, user.passwordHash)) {
       throw new Error("Email or password is incorrect.");
@@ -96,6 +99,7 @@ export const adminLogin = createServerFn({ method: "POST" })
   .validator((d: unknown) => d as { email: string; password: string })
   .handler(async ({ data }) => {
     const input = data.email.trim();
+    await enforceRateLimit("admin-login", input.toLowerCase(), 5, 60);
     const envAdmin = envAdminCredentials();
     if (
       envAdmin &&
@@ -128,7 +132,15 @@ export const adminSignup = createServerFn({ method: "POST" })
   .validator((d: unknown) => d as { email: string; password: string })
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
+    await enforceRateLimit("admin-signup", email, 3, 60);
     if (data.password.length < 10) throw new Error("Use at least 10 characters for the admin password.");
+
+    // Only the very first administrator may be created this way.
+    const store = await getStore();
+    const firstAdmin = await store.admins.findOne({});
+    if (firstAdmin || envAdminCredentials()) {
+      throw new Error("An administrator already exists. Please sign in instead.");
+    }
     const existing = await findAdminByEmail(email);
     if (existing) throw new Error("An admin with this email already exists.");
     const admin = await createAdmin(email, hashPassword(data.password));
