@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode } from "react";
 import { SiteFooter, SiteMasthead } from "./SiteFooter";
-import { useManagement } from "./ManagementProvider";
 import { useSessionAdmin } from "@/hooks/use-session";
 export function ManagementLayout({
   children,
@@ -14,19 +13,11 @@ export function ManagementLayout({
   showPublicNav?: boolean;
   showAdvancedSearch?: boolean;
 }) {
-  const { ready } = useManagement();
   const admin = useSessionAdmin();
   return (
     <div className="min-h-screen bg-background text-foreground">
       <SiteMasthead showPublicNav={showPublicNav} showAdvancedSearch={showAdvancedSearch} />
       <div className="mx-auto max-w-7xl px-4">
-        <p
-          role="status"
-          className="mt-5 border border-primary/20 bg-primary/5 px-4 py-3 text-xs leading-relaxed"
-        >
-          {ready ? "Interactive preview" : "Loading preview"} — fictional accounts, notices and
-          transactions. No real sign-in, payments or publication. Changes reset on refresh.
-        </p>
         <nav
           aria-label="Management preview"
           className="flex flex-wrap gap-5 border-b border-border py-4 text-sm"
