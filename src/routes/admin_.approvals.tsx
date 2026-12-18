@@ -22,6 +22,7 @@ const STATUS_FILTERS = [
 ] as const;
 
 const STATUS_LABELS: Record<string, string> = {
+  draft: "Draft",
   pending_payment: "Awaiting payment",
   pending_review: "Awaiting review",
   approved: "Approved",

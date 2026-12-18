@@ -14,6 +14,7 @@ export type AdminDoc = {
 };
 
 export type NoticeStatus =
+  | "draft"
   | "pending_payment"
   | "pending_review"
   | "approved"
@@ -118,6 +119,7 @@ export type NoticeCollection = {
   find(q?: Record<string, unknown>): FindBuilder<NoticeDoc>;
   insertOne(doc: NoticeDoc): Promise<unknown>;
   updateOne(q: Record<string, unknown>, patch: { $set: Partial<NoticeDoc> }): Promise<unknown>;
+  deleteOne(q: Record<string, unknown>): Promise<unknown>;
 };
 
 export type PaymentCollection = {
@@ -125,6 +127,7 @@ export type PaymentCollection = {
   find(q?: Record<string, unknown>): FindBuilder<PaymentDoc>;
   insertOne(doc: PaymentDoc): Promise<unknown>;
   updateOne(q: Record<string, unknown>, patch: { $set: Partial<PaymentDoc> }): Promise<unknown>;
+  deleteMany(q: Record<string, unknown>): Promise<unknown>;
 };
 
 export type ActivityCollection = {

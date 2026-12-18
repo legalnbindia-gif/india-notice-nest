@@ -18,7 +18,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { getCurrentUser } from "@/lib/api/authFns";
 import { uploadImageUrl } from "@/lib/api/cloudinaryFns";
-import { submitNotice, startPayment, confirmPayment, type PaymentProvider } from "@/lib/api/noticesFns";
+import { submitNotice, startPayment, confirmPayment, getDraft, saveDraft, type PaymentProvider, type NoticePublic } from "@/lib/api/noticesFns";
 import {
   CATEGORIES,
   INDIAN_STATES,
@@ -49,9 +49,14 @@ const DESCRIPTION =
 
 export const Route = createFileRoute("/post-a-notice")({
   staticData: { sitemap: true },
-  loader: async () => {
+  validateSearch: (s: Record<string, unknown>): { draft?: string } =>
+    typeof s["draft"] === "string" && s["draft"] ? { draft: s["draft"] } : {},
+  loaderDeps: ({ search }) => (search.draft ? { draft: search.draft } : {}),
+  loader: async ({ deps }: { deps: { draft?: string } }) => {
     const user = await getCurrentUser();
-    return { user };
+    const draftNotice =
+      user && deps.draft ? await getDraft({ data: { id: deps.draft } }) : null;
+    return { user, draftNotice };
   },
   head: () => ({
     meta: [
@@ -124,11 +129,43 @@ const EMPTY: Draft = {
   image: null,
 };
 
+/** Rebuilds the form state from a saved draft. */
+function draftFromNotice(n: NoticePublic & { phone?: string }): Draft {
+  const categoryKnown = CATEGORIES.some((c) => c.slug === n.category);
+  const objectionKnown = (OBJECTION_OPTIONS as readonly string[]).includes(
+    String(n.objectionDays),
+  );
+  return {
+    category: categoryKnown ? n.category : CUSTOM_CATEGORY,
+    customCategory: categoryKnown ? "" : n.category,
+    subcategory: n.subcategory,
+    customSubcategory: "",
+    title: n.title,
+    titleBackground: n.titleBackground ?? "",
+    city: n.city,
+    state: n.state,
+    body: n.body,
+    objectionDays: objectionKnown ? String(n.objectionDays) : CUSTOM_OBJECTION_DAYS,
+    customObjectionDays: objectionKnown ? "" : String(n.objectionDays || ""),
+    name: n.publisherName,
+    type: n.publisherType,
+    registration: n.registration,
+    phone: n.phone ?? "",
+    declaration: false,
+    immutableAcknowledged: false,
+    address: n.publicAddress ?? "",
+    image: n.imageUrl,
+  };
+}
+
 function PostNotice() {
-  const { user } = Route.useLoaderData();
+  const { user, draftNotice } = Route.useLoaderData();
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [draftId, setDraftId] = useState<string | null>(draftNotice?.id ?? null);
+  const [draft, setDraft] = useState<Draft>(() =>
+    draftNotice ? draftFromNotice(draftNotice) : EMPTY,
+  );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitted, setSubmitted] = useState<{
     id: string;
@@ -224,6 +261,7 @@ function PostNotice() {
             publicAddress: draft.address,
             imageUrl: draft.image,
             titleBackground: draft.titleBackground || null,
+            draftId: draftId ?? undefined,
           },
         });
         setSubmitted(res);
@@ -245,6 +283,35 @@ function PostNotice() {
     if (target >= step) return;
     setErrors({});
     setStep(target);
+  };
+
+  const saveDraftNow = async () => {
+    try {
+      const res = await saveDraft({
+        data: {
+          draftId: draftId ?? undefined,
+          category:
+            draft.category === CUSTOM_CATEGORY ? draft.customCategory.trim() : draft.category,
+          subcategory: effectiveSubcategory,
+          title: draft.title,
+          city: draft.city,
+          state: draft.state,
+          body: draft.body,
+          objectionDays: objectionDaysValue,
+          name: draft.name,
+          type: draft.type,
+          registration: draft.registration,
+          phone: draft.phone,
+          publicAddress: draft.address,
+          imageUrl: draft.image,
+          titleBackground: draft.titleBackground || null,
+        },
+      });
+      setDraftId(res.id);
+      toast.success("Draft saved. You can edit or delete it from your profile.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save the draft.");
+    }
   };
 
   const payNow = async (provider: PaymentProvider) => {
@@ -952,14 +1019,17 @@ function PostNotice() {
           )}
         </div>
 
-        <div className="mt-10 flex items-center justify-between border-t border-border pt-6">
-          {step > 0 ? (
-            <Button variant="ghost" onClick={back}>
-              <ArrowLeft className="h-4 w-4" /> Back
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
+          <div className="flex items-center gap-2">
+            {step > 0 && (
+              <Button variant="ghost" onClick={back}>
+                <ArrowLeft className="h-4 w-4" /> Back
+              </Button>
+            )}
+            <Button variant="outline" onClick={saveDraftNow}>
+              Save draft
             </Button>
-          ) : (
-            <span />
-          )}
+          </div>
           <Button onClick={next} size="lg" className="rounded-sm">
             {step === STEPS.length - 1 ? "Submit for verification" : "Continue"}
             {step < STEPS.length - 1 && <ArrowRight className="h-4 w-4" />}

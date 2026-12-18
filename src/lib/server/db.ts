@@ -43,6 +43,13 @@ export class MemoryCollection<T extends AnyDoc> {
     if (index >= 0) this.docs.splice(index, 1);
     return { deletedCount: index >= 0 ? 1 : 0 };
   }
+  async deleteMany(query: Record<string, unknown>) {
+    const before = this.docs.length;
+    this.docs = this.docs.filter(
+      (d) => !Object.entries(query).every(([k, v]) => d[k] === v),
+    );
+    return { deletedCount: before - this.docs.length };
+  }
   find(query: Record<string, unknown> = {}): FindBuilder<T> {
     const matches = this.docs.filter((d) =>
       Object.entries(query).every(([k, v]) => d[k] === v),

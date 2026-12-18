@@ -82,6 +82,7 @@ export const LANGUAGE_LABELS: Record<TranslationLanguage, string> = {
 };
 
 const STATUS_ORDER: NoticeStatus[] = [
+  "draft",
   "pending_payment",
   "pending_review",
   "approved",

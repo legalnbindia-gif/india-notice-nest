@@ -33,6 +33,7 @@ export type Store = {
     };
     insertOne(doc: NoticeDoc): Promise<unknown>;
     updateOne(q: Record<string, unknown>, patch: { $set: Partial<NoticeDoc> }): Promise<unknown>;
+    deleteOne(q: Record<string, unknown>): Promise<unknown>;
   };
   payments: {
     findOne(q: Record<string, unknown>): Promise<PaymentDoc | null>;
@@ -42,6 +43,7 @@ export type Store = {
     };
     insertOne(doc: PaymentDoc): Promise<unknown>;
     updateOne(q: Record<string, unknown>, patch: { $set: Partial<PaymentDoc> }): Promise<unknown>;
+    deleteMany(q: Record<string, unknown>): Promise<unknown>;
   };
   activity: {
     find(q?: Record<string, unknown>): {

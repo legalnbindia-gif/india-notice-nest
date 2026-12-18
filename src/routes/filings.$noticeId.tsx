@@ -159,6 +159,10 @@ function FilingPage() {
 }
 
 const STATUS_COPY: Record<string, { label: string; hint: string }> = {
+  draft: {
+    label: "Draft",
+    hint: "Not submitted yet. You can edit or delete it from your profile.",
+  },
   pending_payment: {
     label: "Awaiting payment",
     hint: "Complete the fee payment and this notice enters review.",

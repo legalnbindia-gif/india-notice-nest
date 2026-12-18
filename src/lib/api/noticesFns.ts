@@ -18,14 +18,14 @@ import {
   logActivity,
   updateNotice,
   updateNotices,
-  updatePayment,
+  invalidatePublicCache,
   type NoticeFilter,
 } from "../server/store";
 import { liveNoticeAmount, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate } from "../util";
-import { translateNoticeBody } from "../server/translate";
-import { cashfreeConfigured, createCashfreeOrder, verifyCashfreeOrder, type CashfreeMode } from "../server/cashfree";
+import { cashfreeConfigured, createCashfreeOrder, type CashfreeMode } from "../server/cashfree";
 import type { NoticeDoc, NoticeStatus } from "../server/dbTypes";
 import { cacheGet, cacheGetOrSet, cacheSet, DEFAULT_CACHE_TTL_SECONDS } from "../server/cache";
+import { markPaymentPaid, verifyCashfreePayment } from "../server/payments";
 
 export type SubmitNoticeInput = {
   category: string;
@@ -44,6 +44,8 @@ export type SubmitNoticeInput = {
   titleBackground?: string | null;
   kind?: "Original" | "Correction" | "Retraction";
   previousNoticeId?: string;
+  /** When set, the existing draft is submitted instead of creating a notice. */
+  draftId?: string;
 };
 
 export type NoticePublic = {
@@ -129,10 +131,8 @@ export const submitNotice = createServerFn({ method: "POST" })
     if (!user) throw new Error("Please log in again.");
 
     const objectionDays = Number(data.objectionDays);
-    const reference = referenceGenerate();
-    const notice = await insertNotice({
-      reference,
-      ownerUserId: userId,
+    const amount = NOTICE_FEE + (data.imageUrl ? NOTICE_IMAGE_FEE : 0);
+    const fields = {
       category: data.category,
       subcategory: data.subcategory ?? "",
       title: data.title,
@@ -148,12 +148,34 @@ export const submitNotice = createServerFn({ method: "POST" })
       publicAddress: data.publicAddress,
       imageUrl: data.imageUrl ?? null,
       titleBackground: normalizeHexColor(data.titleBackground),
+    };
+
+    if (data.draftId) {
+      const existing = await findNotice(data.draftId);
+      if (!existing || existing.ownerUserId !== userId || existing.status !== "draft") {
+        throw new Error("Draft not found.");
+      }
+      await updateNotice(existing._id, { ...fields, status: "pending_payment", amount });
+      await logActivity(userId, "notice_submitted", `${existing.reference} · ${data.title}`);
+      return {
+        id: existing._id,
+        reference: existing.reference,
+        amount,
+        liveAmount: liveNoticeAmount(Boolean(data.imageUrl)),
+      };
+    }
+
+    const reference = referenceGenerate();
+    const notice = await insertNotice({
+      reference,
+      ownerUserId: userId,
+      ...fields,
       status: "pending_payment",
       source: "user",
       kind: data.kind ?? "Original",
       previousNoticeId: data.previousNoticeId ?? null,
       reason: null,
-      amount: NOTICE_FEE + (data.imageUrl ? NOTICE_IMAGE_FEE : 0),
+      amount,
     } as never);
 
     await logActivity(userId, "notice_submitted", `${reference} · ${data.title}`);
@@ -163,6 +185,94 @@ export const submitNotice = createServerFn({ method: "POST" })
       amount: notice.amount,
       liveAmount: liveNoticeAmount(Boolean(data.imageUrl)),
     };
+  });
+
+export type DraftInput = Partial<Omit<SubmitNoticeInput, "objectionDays">> & {
+  objectionDays?: string;
+  draftId?: string;
+};
+
+/** Creates or updates an editable draft; no validation beyond the owner check. */
+export const saveDraft = createServerFn({ method: "POST" })
+  .validator((d: unknown) => d as DraftInput)
+  .handler(async ({ data }) => {
+    const userId = await requireUserId();
+    const store = await getStore();
+    const user = await store.users.findOne({ _id: userId });
+    if (!user) throw new Error("Please log in again.");
+
+    const objectionDays = Number(data.objectionDays);
+    const fields = {
+      category: data.category ?? "",
+      subcategory: data.subcategory ?? "",
+      title: data.title ?? "",
+      city: data.city ?? "",
+      state: data.state ?? "",
+      body: data.body ?? "",
+      objectionDays: Number.isFinite(objectionDays) ? objectionDays : 0,
+      publisherName: data.name ?? user.name,
+      publisherType: data.type ?? "individual",
+      registration: data.registration ?? "",
+      contactEmail: user.email,
+      phone: data.phone ?? "",
+      publicAddress: data.publicAddress ?? "",
+      imageUrl: data.imageUrl ?? null,
+      titleBackground: normalizeHexColor(data.titleBackground),
+    };
+
+    if (data.draftId) {
+      const existing = await findNotice(data.draftId);
+      if (!existing || existing.ownerUserId !== userId || existing.status !== "draft") {
+        throw new Error("Draft not found.");
+      }
+      await updateNotice(existing._id, fields);
+      return { id: existing._id };
+    }
+
+    const notice = await insertNotice({
+      reference: referenceGenerate(),
+      ownerUserId: userId,
+      ...fields,
+      status: "draft",
+      source: "user",
+      kind: "Original",
+      previousNoticeId: null,
+      reason: null,
+      amount: 0,
+    } as never);
+    await logActivity(userId, "draft_saved", `${notice.reference} · draft`);
+    return { id: notice._id };
+  });
+
+/** Loads one of the current user's drafts for editing. */
+export const getDraft = createServerFn({ method: "GET" })
+  .validator((d: unknown) => d as { id: string })
+  .handler(async ({ data }) => {
+    const userId = await requireUserId();
+    const notice = await findNotice(data.id);
+    if (!notice || notice.ownerUserId !== userId || notice.status !== "draft") return null;
+    // The owner is resuming this draft, so the private phone can come along.
+    return { ...toPublic(notice, true), phone: notice.phone };
+  });
+
+/** Deletes a draft or an unpaid notice owned by the current user. */
+export const deleteNotice = createServerFn({ method: "POST" })
+  .validator((d: unknown) => d as { noticeId: string })
+  .handler(async ({ data }) => {
+    const userId = await requireUserId();
+    const notice = await findNotice(data.noticeId);
+    if (!notice || notice.ownerUserId !== userId) throw new Error("Notice not found.");
+    if (notice.status !== "draft" && notice.status !== "pending_payment") {
+      throw new Error("Only drafts or unpaid notices can be deleted.");
+    }
+    const store = await getStore();
+    const paid = await store.payments.findOne({ noticeId: notice._id, status: "success" });
+    if (paid) throw new Error("This notice has a successful payment and cannot be deleted.");
+    await store.payments.deleteMany({ noticeId: notice._id });
+    await store.notices.deleteOne({ _id: notice._id });
+    await invalidatePublicCache();
+    await logActivity(userId, "notice_deleted", `${notice.reference} · ${notice.status}`);
+    return { ok: true };
   });
 
 export type PaymentProvider = "stub" | "cashfree_test" | "cashfree_prod";
@@ -251,40 +361,22 @@ export const confirmPayment = createServerFn({ method: "POST" })
     if (!payment || payment.userId !== userId) throw new Error("Payment not found.");
     if (payment.status === "success") return { ok: true };
 
-    const cashfreeMode: CashfreeMode | null =
-      payment.gateway === "cashfree_prod"
-        ? "production"
-        : payment.gateway === "cashfree_test"
-          ? "test"
-          : null;
-
-    let transactionId: string | null = null;
-    if (!data.simulate && cashfreeMode) {
-      const result = await verifyCashfreeOrder(payment.orderId, cashfreeMode);
-      if (!result.paid) {
-        await updatePayment(payment._id, { status: "failed" });
-        throw new Error("The payment was not completed. Please try again.");
-      }
-      transactionId = result.transactionId;
-    } else {
-      transactionId = `sim_${randomUUID().slice(0, 12)}`;
+    if (data.simulate) {
+      await markPaymentPaid(payment, `sim_${randomUUID().slice(0, 12)}`, userId);
+      return { ok: true };
     }
+    return verifyCashfreePayment(payment);
+  });
 
-    await updatePayment(payment._id, { status: "success", transactionId });
-    await updateNotice(payment.noticeId, { status: "pending_review" });
-
-    // Best-effort translation after payment; never blocks the flow.
-    const notice = await findNotice(payment.noticeId);
-    if (notice) {
-      const t = await translateNoticeBody(notice.body);
-      await updateNotice(notice._id, {
-        translations: t.translations,
-        translationsError: t.error,
-      });
-    }
-
-    await logActivity(userId, "payment_success", `${payment.orderId} · ₹${payment.amount}`);
-    return { ok: true };
+/** Confirms the payment referenced by a Cashfree return URL (?verify=<orderId>). */
+export const confirmPaymentByOrder = createServerFn({ method: "POST" })
+  .validator((d: unknown) => d as { orderId: string })
+  .handler(async ({ data }) => {
+    const userId = await requireUserId();
+    const store = await getStore();
+    const payment = await store.payments.findOne({ orderId: data.orderId });
+    if (!payment || payment.userId !== userId) throw new Error("Payment not found.");
+    return verifyCashfreePayment(payment);
   });
 
 export const myNotices = createServerFn({ method: "GET" }).handler(async () => {

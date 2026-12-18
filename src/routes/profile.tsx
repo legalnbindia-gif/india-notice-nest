@@ -1,9 +1,16 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { ManagementLayout, ManagementStats } from "@/components/site/ManagementLayout";
 import { Button } from "@/components/ui/button";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,13 +29,22 @@ import {
 import { getCurrentUser, logoutUser } from "@/lib/api/authFns";
 import {
   confirmPayment,
+  confirmPaymentByOrder,
   createLinkedNotice,
+  deleteNotice,
   myNotices,
   myPayments,
   startPayment,
   type NoticePublic,
   type PaymentProvider,
 } from "@/lib/api/noticesFns";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { formatIstDateTime, formatIstLong, liveNoticeAmount } from "@/lib/util";
 import { openCashfreeCheckout } from "@/lib/cashfree-checkout";
 
@@ -44,8 +60,10 @@ type PaymentRow = {
 };
 
 export const Route = createFileRoute("/profile")({
-  validateSearch: (s: Record<string, unknown>): { tab?: string } =>
-    typeof s["tab"] === "string" ? { tab: s["tab"] } : {},
+  validateSearch: (s: Record<string, unknown>): { tab?: string; verify?: string } => ({
+    ...(typeof s["tab"] === "string" ? { tab: s["tab"] } : {}),
+    ...(typeof s["verify"] === "string" && s["verify"] ? { verify: s["verify"] } : {}),
+  }),
   staticData: { sitemap: false },
   loader: async () => {
     const user = await getCurrentUser();
@@ -63,6 +81,7 @@ export const Route = createFileRoute("/profile")({
 });
 
 const STATUS_LABELS: Record<string, string> = {
+  draft: "Draft",
   pending_payment: "Awaiting payment",
   pending_review: "Awaiting review",
   approved: "Approved",
@@ -73,7 +92,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 function ProfilePage() {
   const { user, notices, payments } = Route.useLoaderData();
-  const { tab } = Route.useSearch();
+  const { tab, verify } = Route.useSearch();
   const navigate = useNavigate();
   const [action, setAction] = useState<{ notice: NoticePublic; kind: "Correction" | "Retraction" } | null>(
     null,
@@ -81,6 +100,25 @@ function ProfilePage() {
   const [text, setText] = useState("");
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [txPage, setTxPage] = useState(1);
+  const [ntPage, setNtPage] = useState(1);
+  const [txStatus, setTxStatus] = useState("all");
+  const [txSort, setTxSort] = useState("newest");
+  const [ntStatus, setNtStatus] = useState("all");
+  const [ntSort, setNtSort] = useState("newest");
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const autoVerified = useRef(false);
+
+  // Returning from Cashfree checkout (?verify=<orderId>): confirm the payment
+  // automatically instead of making the user press a button.
+  useEffect(() => {
+    if (!verify || !user || autoVerified.current) return;
+    autoVerified.current = true;
+    confirmPaymentByOrder({ data: { orderId: verify } })
+      .then(() => toast.success("Payment confirmed. The notice has entered the approval queue."))
+      .catch((e) => toast.error(e instanceof Error ? e.message : "Could not confirm the payment."))
+      .finally(() => window.location.replace("/profile"));
+  }, [verify, user]);
 
   if (!user) {
     return (
@@ -109,6 +147,7 @@ function ProfilePage() {
   const publishedCount = notices.filter((n) => n.status === "published").length;
   const pending = notices.filter((n) => n.status === "pending_review").length;
   const approved = notices.filter((n) => n.status === "approved").length;
+  const drafts = notices.filter((n) => n.status === "draft").length;
   const awaitingPayment = notices.filter((n) => n.status === "pending_payment").length;
   const paidTotal = payments
     .filter((p) => p.status === "success")
@@ -120,6 +159,61 @@ function ProfilePage() {
       .filter((p) => p.status === "pending" && p.gateway !== "simulated")
       .map((p) => [p.noticeId, p]),
   );
+
+  const paymentList = payments
+    .filter((p) => txStatus === "all" || p.status === txStatus)
+    .sort((a, b) =>
+      txSort === "oldest"
+        ? new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        : new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+
+  const TX_PER_PAGE = 8;
+  const txPageCount = Math.max(1, Math.ceil(paymentList.length / TX_PER_PAGE));
+  const txPageSafe = Math.min(txPage, txPageCount);
+  const txRows = paymentList.slice((txPageSafe - 1) * TX_PER_PAGE, txPageSafe * TX_PER_PAGE);
+
+  const noticeList = notices
+    .filter((n) => ntStatus === "all" || n.status === ntStatus)
+    .sort((a, b) => {
+      if (ntSort === "title-asc") return a.title.localeCompare(b.title);
+      if (ntSort === "title-desc") return b.title.localeCompare(a.title);
+      if (ntSort === "oldest")
+        return new Date(a.submittedAt).getTime() - new Date(b.submittedAt).getTime();
+      return new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime();
+    });
+
+  const NT_PER_PAGE = 8;
+  const ntPageCount = Math.max(1, Math.ceil(noticeList.length / NT_PER_PAGE));
+  const ntPageSafe = Math.min(ntPage, ntPageCount);
+  const ntRows = noticeList.slice((ntPageSafe - 1) * NT_PER_PAGE, ntPageSafe * NT_PER_PAGE);
+
+  async function removeNotice(noticeId: string) {
+    try {
+      await deleteNotice({ data: { noticeId } });
+      toast.success("Notice deleted.");
+      window.location.reload();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not delete the notice.");
+    }
+  }
+
+  function deleteControl(id: string) {
+    return confirmDelete === id ? (
+      <span className="inline-flex items-center gap-1">
+        <Button variant="destructive" size="sm" onClick={() => removeNotice(id)}>
+          Delete
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(null)}>
+          Cancel
+        </Button>
+      </span>
+    ) : (
+      <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(id)}>
+        Delete
+      </Button>
+    );
+  }
 
   function open(notice: NoticePublic, kind: "Correction" | "Retraction") {
     setAction({ notice, kind });
@@ -176,6 +270,16 @@ function ProfilePage() {
     }
   }
 
+  async function verifyPending(paymentId: string) {
+    try {
+      await confirmPayment({ data: { paymentId, simulate: false } });
+      toast.success("Payment verified. The notice has entered the approval queue.");
+      window.location.reload();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not verify the payment.");
+    }
+  }
+
   return (
     <ManagementLayout showAdvancedSearch={false}>
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -210,6 +314,7 @@ function ProfilePage() {
       <ManagementStats
         items={[
           { label: "Published notices", value: publishedCount },
+          { label: "Drafts", value: drafts },
           { label: "Approved · awaiting registry", value: approved },
           { label: "Awaiting payment", value: awaitingPayment },
           { label: "Awaiting review", value: pending },
@@ -240,13 +345,35 @@ function ProfilePage() {
         <section className="mt-6">
           <h2 className="font-serif text-2xl font-semibold">Previous transactions</h2>
           <p className="mt-2 text-xs text-muted-foreground">
-            Every payment attempt is recorded. Test mode only — no real money moves.
+            Every payment attempt is recorded. Cashfree test and live payments are labelled.
           </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Select value={txStatus} onValueChange={setTxStatus}>
+              <SelectTrigger className="w-44" aria-label="Filter transactions by status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="success">Success</SelectItem>
+                <SelectItem value="failed">Failed</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={txSort} onValueChange={setTxSort}>
+              <SelectTrigger className="w-44" aria-label="Sort transactions">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="newest">Newest first</SelectItem>
+                <SelectItem value="oldest">Oldest first</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <div className="mt-5 divide-y divide-border border border-border">
-            {payments.length === 0 && (
-              <p className="p-6 text-sm text-muted-foreground">No payments yet.</p>
+            {paymentList.length === 0 && (
+              <p className="p-6 text-sm text-muted-foreground">No payments match these filters.</p>
             )}
-            {payments.map((t) => (
+            {txRows.map((t) => (
               <article
                 key={t.id}
                 className="grid gap-3 bg-card p-5 sm:grid-cols-[minmax(0,1fr)_auto]"
@@ -279,6 +406,41 @@ function ProfilePage() {
               </article>
             ))}
           </div>
+          {paymentList.length > TX_PER_PAGE && (
+            <Pagination className="mt-6">
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    href="#"
+                    aria-disabled={txPageSafe === 1}
+                    className={txPageSafe === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setTxPage(Math.max(1, txPageSafe - 1));
+                    }}
+                  />
+                </PaginationItem>
+                <PaginationItem>
+                  <span className="px-3 text-sm text-muted-foreground">
+                    Page {txPageSafe} of {txPageCount}
+                  </span>
+                </PaginationItem>
+                <PaginationItem>
+                  <PaginationNext
+                    href="#"
+                    aria-disabled={txPageSafe === txPageCount}
+                    className={
+                      txPageSafe === txPageCount ? "pointer-events-none opacity-50" : "cursor-pointer"
+                    }
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setTxPage(Math.min(txPageCount, txPageSafe + 1));
+                    }}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
+          )}
         </section>
       ) : (
         <section className="mt-6">
@@ -287,17 +449,197 @@ function ProfilePage() {
             Once published, a notice cannot be edited or deleted. Use the three-dot menu to publish
             a linked correction or retraction.
           </p>
-          <div className="mt-5 divide-y divide-border border border-border">
-            {notices.length === 0 && (
-              <div className="p-6">
-                <p className="text-sm text-muted-foreground">No notices yet.</p>
-                <Button asChild className="mt-4">
-                  <Link to="/post-a-notice">Post your first notice</Link>
-                </Button>
-              </div>
-            )}
-            {notices.map((n) => (
-              <article key={n.id} className="bg-card p-5">
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Select value={ntStatus} onValueChange={setNtStatus}>
+              <SelectTrigger className="w-44" aria-label="Filter notices by status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={ntSort} onValueChange={setNtSort}>
+              <SelectTrigger className="w-44" aria-label="Sort notices">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="newest">Newest first</SelectItem>
+                <SelectItem value="oldest">Oldest first</SelectItem>
+                <SelectItem value="title-asc">Title A–Z</SelectItem>
+                <SelectItem value="title-desc">Title Z–A</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {notices.length === 0 && (
+            <div className="mt-5 border border-border p-6">
+              <p className="text-sm text-muted-foreground">No notices yet.</p>
+              <Button asChild className="mt-4">
+                <Link to="/post-a-notice">Post your first notice</Link>
+              </Button>
+            </div>
+          )}
+
+          {notices.length > 0 && noticeList.length === 0 && (
+            <p className="mt-5 border border-border p-6 text-sm text-muted-foreground">
+              No notices match these filters.
+            </p>
+          )}
+          {noticeList.length > 0 && (
+            <div className="mt-5 hidden overflow-x-auto border border-border md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-secondary/60 text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2 font-medium">Reference</th>
+                    <th className="px-3 py-2 font-medium">Notice</th>
+                    <th className="px-3 py-2 font-medium">Status</th>
+                    <th className="px-3 py-2 font-medium">Fee</th>
+                    <th className="px-3 py-2 font-medium">Updated</th>
+                    <th className="px-4 py-2 text-right font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {ntRows.map((n) => {
+                    const pendingPayment = pendingGatewayPayments.get(n.id);
+                    return (
+                      <tr key={n.id} className="bg-card align-top">
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">
+                          <Link
+                            to="/filings/$noticeId"
+                            params={{ noticeId: n.id }}
+                            className="text-primary underline"
+                          >
+                            {n.reference}
+                          </Link>
+                        </td>
+                        <td className="max-w-md px-3 py-3">
+                          <p className="font-serif text-base font-semibold leading-snug">{n.title}</p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {n.kind} · Submitted{" "}
+                            {new Date(n.submittedAt).toLocaleDateString("en-IN", {
+                              timeZone: "Asia/Kolkata",
+                            })}
+                            {n.publishedAt &&
+                              ` · Published ${formatIstLong(new Date(n.publishedAt))}`}
+                          </p>
+                          {n.previousNoticeId && (
+                            <p className="mt-1 text-[11px]">
+                              Previous:{" "}
+                              <Link
+                                to="/filings/$noticeId"
+                                params={{ noticeId: n.previousNoticeId }}
+                                className="font-mono text-primary underline"
+                              >
+                                {n.previousNoticeId}
+                              </Link>
+                            </p>
+                          )}
+                          {n.reason && <p className="mt-1 text-xs">Review feedback: {n.reason}</p>}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-xs">
+                          <span className="border border-border bg-secondary px-2 py-1">
+                            {STATUS_LABELS[n.status] ?? n.status}
+                          </span>
+                          {n.status === "approved" && (
+                            <span className="mt-1 block text-[11px] text-muted-foreground">
+                              Soon in the registry
+                            </span>
+                          )}
+                          {n.translationsError && (
+                            <span className="mt-1 block text-[11px] text-muted-foreground">
+                              Translation pending
+                            </span>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-xs">₹{n.amount}</td>
+                        <td className="whitespace-nowrap px-3 py-3 text-xs text-muted-foreground">
+                          {formatIstDateTime(new Date(n.updatedAt))}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {n.status === "published" && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={`Actions for ${n.reference}`}
+                                >
+                                  <MoreHorizontal className="h-5 w-5" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={() => open(n, "Correction")}>
+                                  Edit with a new notice
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => open(n, "Retraction")}>
+                                  Retract with a new notice
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                          {n.status === "pending_payment" && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="outline" size="sm">
+                                  Pay
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                  onSelect={() => pay(n.id, "cashfree_test")}
+                                >
+                                  Pay ₹{n.amount} · Cashfree (test)
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onSelect={() => pay(n.id, "cashfree_prod")}
+                                >
+                                  Pay ₹{liveNoticeAmount(Boolean(n.imageUrl))} · Cashfree (live)
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => pay(n.id, "stub")}>
+                                  Stub payment
+                                </DropdownMenuItem>
+                                {pendingPayment && (
+                                  <DropdownMenuItem
+                                    onSelect={() => verifyPending(pendingPayment.id)}
+                                  >
+                                    I have paid — verify
+                                  </DropdownMenuItem>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                          {n.status === "draft" && (
+                            <div className="flex flex-col items-end gap-1">
+                              <Button asChild variant="outline" size="sm">
+                                <Link to="/post-a-notice" search={{ draft: n.id }}>
+                                  Edit draft
+                                </Link>
+                              </Button>
+                              {deleteControl(n.id)}
+                            </div>
+                          )}
+                          {n.status === "pending_payment" && (
+                            <div className="mt-1">{deleteControl(n.id)}</div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div
+            className={`mt-5 divide-y divide-border border border-border md:hidden ${
+              ntRows.length === 0 ? "hidden" : ""
+            }`}
+          >
+            {ntRows.map((n) => (              <article key={n.id} className="bg-card p-5">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
                   <div>
                     <Link
@@ -375,6 +717,16 @@ function ProfilePage() {
                   </p>
                 )}
                 {n.reason && <p className="mt-3 text-sm">Review feedback: {n.reason}</p>}
+                {n.status === "draft" && (
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <Button asChild variant="outline" size="sm">
+                      <Link to="/post-a-notice" search={{ draft: n.id }}>
+                        Edit draft
+                      </Link>
+                    </Button>
+                    {deleteControl(n.id)}
+                  </div>
+                )}
                 {n.status === "pending_payment" && (
                   <div className="mt-4 flex flex-col items-start gap-2">
                     <Button
@@ -400,36 +752,65 @@ function ProfilePage() {
                       Stub payment — confirm and mark as paid
                     </Button>
                     {pendingGatewayPayments.get(n.id) && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={busy}
-                        onClick={async () => {
-                          const pendingPayment = pendingGatewayPayments.get(n.id);
-                          if (!pendingPayment) return;
-                          try {
-                            await confirmPayment({
-                              data: { paymentId: pendingPayment.id, simulate: false },
-                            });
-                            toast.success(
-                              "Payment verified. The notice has entered the approval queue.",
-                            );
-                            window.location.reload();
-                          } catch (e) {
-                            toast.error(
-                              e instanceof Error ? e.message : "Could not verify the payment.",
-                            );
-                          }
-                        }}
-                      >
-                        I have paid — verify payment
-                      </Button>
+                      <div className="grid gap-1">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => {
+                            const pendingPayment = pendingGatewayPayments.get(n.id);
+                            if (pendingPayment) void verifyPending(pendingPayment.id);
+                          }}
+                        >
+                          I have paid — verify payment
+                        </Button>
+                        <p className="text-xs text-muted-foreground">
+                          Paid but not showing? Email hello@legalnoticeboard.com with your
+                          reference {n.reference}.
+                        </p>
+                      </div>
                     )}
+                    <div>{deleteControl(n.id)}</div>
                   </div>
                 )}
               </article>
             ))}
           </div>
+          {noticeList.length > NT_PER_PAGE && (
+            <Pagination className="mt-6">
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    href="#"
+                    aria-disabled={ntPageSafe === 1}
+                    className={ntPageSafe === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setNtPage(Math.max(1, ntPageSafe - 1));
+                    }}
+                  />
+                </PaginationItem>
+                <PaginationItem>
+                  <span className="px-3 text-sm text-muted-foreground">
+                    Page {ntPageSafe} of {ntPageCount}
+                  </span>
+                </PaginationItem>
+                <PaginationItem>
+                  <PaginationNext
+                    href="#"
+                    aria-disabled={ntPageSafe === ntPageCount}
+                    className={
+                      ntPageSafe === ntPageCount ? "pointer-events-none opacity-50" : "cursor-pointer"
+                    }
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setNtPage(Math.min(ntPageCount, ntPageSafe + 1));
+                    }}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
+          )}
         </section>
       )}
 

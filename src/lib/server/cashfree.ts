@@ -32,6 +32,18 @@ export function cashfreeConfigured(mode: CashfreeMode): boolean {
   return credentials(mode) !== null;
 }
 
+/** The client secret for an environment, used to verify webhook signatures. */
+export function cashfreeSecret(mode: CashfreeMode): string | null {
+  return credentials(mode)?.secret ?? null;
+}
+
+/** Maps a stored payment gateway to the Cashfree environment it used. */
+export function cashfreeModeForGateway(gateway: string): CashfreeMode | null {
+  if (gateway === "cashfree_prod") return "production";
+  if (gateway === "cashfree_test") return "test";
+  return null;
+}
+
 export type CreateOrderResult = {
   orderId: string;
   paymentSessionId: string | null;
@@ -96,7 +108,12 @@ export async function createCashfreeOrder(params: {
         customer_name: params.customerName,
         customer_phone: phone,
       },
-      order_meta: baseUrl ? { return_url: `${baseUrl}/profile` } : undefined,
+      order_meta: baseUrl
+        ? {
+            return_url: `${baseUrl}/profile?verify=${encodeURIComponent(params.orderId)}`,
+            notify_url: `${baseUrl}/api/cashfree/webhook`,
+          }
+        : undefined,
       order_note: `Publication fee · ${params.noticeReference}`,
     }),
   });
@@ -116,7 +133,7 @@ export async function createCashfreeOrder(params: {
 export async function verifyCashfreeOrder(
   orderId: string,
   mode: CashfreeMode,
-): Promise<{ paid: boolean; transactionId: string | null }> {
+): Promise<{ paid: boolean; transactionId: string | null; found: boolean }> {
   const res = await fetch(
     `${BASE_URLS[mode]}/orders/${encodeURIComponent(orderId)}`,
     {
@@ -124,13 +141,17 @@ export async function verifyCashfreeOrder(
       signal: AbortSignal.timeout(10000),
     },
   );
+  // 404 means Cashfree does not know this order (nothing was paid, or the
+  // order belongs to another environment).
+  if (res.status === 404) return { paid: false, transactionId: null, found: false };
   if (!res.ok) throw new Error(`Cashfree verify failed (${res.status}).`);
-  const json = (await res.json()) as {
+  const json = await res.json() as {
     order_status?: string;
     order_meta?: { transaction_id?: string };
   };
   return {
     paid: json.order_status === "PAID",
     transactionId: json.order_meta?.transaction_id ?? null,
+    found: true,
   };
 }

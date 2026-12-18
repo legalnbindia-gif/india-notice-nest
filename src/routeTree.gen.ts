@@ -30,6 +30,7 @@ import { Route as HomeNewspaper_v1RouteImport } from './routes/home_.newspaper_v
 import { Route as NoticesNoticeIdRouteImport } from './routes/notices.$noticeId'
 import { Route as PublishersPublisherIdRouteImport } from './routes/publishers.$publisherId'
 import { Route as RegistryNoticeIdRouteImport } from './routes/registry.$noticeId'
+import { Route as ApiCashfreeWebhookRouteImport } from './routes/api.cashfree.webhook'
 import { Route as DemoRegistryNoticeIdRouteImport } from './routes/demo_.registry.$noticeId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -137,6 +138,11 @@ const RegistryNoticeIdRoute = RegistryNoticeIdRouteImport.update({
   path: '/registry/$noticeId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCashfreeWebhookRoute = ApiCashfreeWebhookRouteImport.update({
+  id: '/api/cashfree/webhook',
+  path: '/api/cashfree/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DemoRegistryNoticeIdRoute = DemoRegistryNoticeIdRouteImport.update({
   id: '/demo_/registry/$noticeId',
   path: '/demo/registry/$noticeId',
@@ -165,6 +171,7 @@ export interface FileRoutesByFullPath {
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
   '/registry/$noticeId': typeof RegistryNoticeIdRoute
   '/filings/': typeof FilingsIndexRoute
+  '/api/cashfree/webhook': typeof ApiCashfreeWebhookRoute
   '/demo/registry/$noticeId': typeof DemoRegistryNoticeIdRoute
 }
 export interface FileRoutesByTo {
@@ -189,6 +196,7 @@ export interface FileRoutesByTo {
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
   '/registry/$noticeId': typeof RegistryNoticeIdRoute
   '/filings': typeof FilingsIndexRoute
+  '/api/cashfree/webhook': typeof ApiCashfreeWebhookRoute
   '/demo/registry/$noticeId': typeof DemoRegistryNoticeIdRoute
 }
 export interface FileRoutesById {
@@ -214,6 +222,7 @@ export interface FileRoutesById {
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
   '/registry/$noticeId': typeof RegistryNoticeIdRoute
   '/filings/': typeof FilingsIndexRoute
+  '/api/cashfree/webhook': typeof ApiCashfreeWebhookRoute
   '/demo_/registry/$noticeId': typeof DemoRegistryNoticeIdRoute
 }
 export interface FileRouteTypes {
@@ -240,6 +249,7 @@ export interface FileRouteTypes {
     | '/publishers/$publisherId'
     | '/registry/$noticeId'
     | '/filings/'
+    | '/api/cashfree/webhook'
     | '/demo/registry/$noticeId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -264,6 +274,7 @@ export interface FileRouteTypes {
     | '/publishers/$publisherId'
     | '/registry/$noticeId'
     | '/filings'
+    | '/api/cashfree/webhook'
     | '/demo/registry/$noticeId'
   id:
     | '__root__'
@@ -288,6 +299,7 @@ export interface FileRouteTypes {
     | '/publishers/$publisherId'
     | '/registry/$noticeId'
     | '/filings/'
+    | '/api/cashfree/webhook'
     | '/demo_/registry/$noticeId'
   fileRoutesById: FileRoutesById
 }
@@ -313,6 +325,7 @@ export interface RootRouteChildren {
   PublishersPublisherIdRoute: typeof PublishersPublisherIdRoute
   RegistryNoticeIdRoute: typeof RegistryNoticeIdRoute
   FilingsIndexRoute: typeof FilingsIndexRoute
+  ApiCashfreeWebhookRoute: typeof ApiCashfreeWebhookRoute
   DemoRegistryNoticeIdRoute: typeof DemoRegistryNoticeIdRoute
 }
 
@@ -465,6 +478,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RegistryNoticeIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cashfree/webhook': {
+      id: '/api/cashfree/webhook'
+      path: '/api/cashfree/webhook'
+      fullPath: '/api/cashfree/webhook'
+      preLoaderRoute: typeof ApiCashfreeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/demo_/registry/$noticeId': {
       id: '/demo_/registry/$noticeId'
       path: '/demo/registry/$noticeId'
@@ -497,6 +517,7 @@ const rootRouteChildren: RootRouteChildren = {
   PublishersPublisherIdRoute: PublishersPublisherIdRoute,
   RegistryNoticeIdRoute: RegistryNoticeIdRoute,
   FilingsIndexRoute: FilingsIndexRoute,
+  ApiCashfreeWebhookRoute: ApiCashfreeWebhookRoute,
   DemoRegistryNoticeIdRoute: DemoRegistryNoticeIdRoute,
 }
 export const routeTree = rootRouteImport
