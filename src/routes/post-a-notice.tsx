@@ -469,6 +469,12 @@ function PostNotice() {
           </p>
         )}
 
+        {draftNotice?.status === "pending_payment" && (
+          <p className="mt-4 border border-primary/30 bg-primary/5 p-4 text-sm">
+            Editing notice {draftNotice.reference}. It stays awaiting payment until you pay the fee.
+          </p>
+        )}
+
         <p className="mt-4 border border-primary/30 bg-primary/5 p-4 text-sm">
           Once published, your notice cannot be edited or deleted. To correct or retract it, submit
           a new notice linked to the original notice ID from your profile.

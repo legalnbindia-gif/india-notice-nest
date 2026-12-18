@@ -128,6 +128,9 @@ export function toPublic(n: NoticeDoc, isOwnerOrAdmin: boolean): NoticePublic {
 const PUBLIC_LIST_KEY = "lnb:public:notices";
 const noticeCacheKey = (lookup: string) => `lnb:notice:${lookup}`;
 const publisherCacheKey = (userId: string) => `lnb:publisher:${userId}`;
+// A notice may be edited while it is a draft, unpaid, or sent back for revision.
+const EDITABLE_STATUSES: NoticeStatus[] = ["draft", "pending_payment", "revision_requested"];
+const isEditable = (status: NoticeStatus) => EDITABLE_STATUSES.includes(status);
 
 export const submitNotice = createServerFn({ method: "POST" })
   .validator((d: unknown) => d as SubmitNoticeInput)
@@ -162,7 +165,7 @@ export const submitNotice = createServerFn({ method: "POST" })
       if (
         !existing ||
         existing.ownerUserId !== userId ||
-        (existing.status !== "draft" && existing.status !== "revision_requested")
+        !isEditable(existing.status)
       ) {
         throw new Error("Notice not found.");
       }
@@ -265,14 +268,16 @@ export const saveDraft = createServerFn({ method: "POST" })
 
     if (data.draftId) {
       const existing = await findNotice(data.draftId);
-      if (
-        !existing ||
-        existing.ownerUserId !== userId ||
-        (existing.status !== "draft" && existing.status !== "revision_requested")
-      ) {
+      if (!existing || existing.ownerUserId !== userId || !isEditable(existing.status)) {
         throw new Error("Notice not found.");
       }
-      await updateNotice(existing._id, fields);
+      // An unpaid notice's listed fee follows its image.
+      await updateNotice(
+        existing._id,
+        existing.status === "pending_payment"
+          ? { ...fields, amount: NOTICE_FEE + (fields.imageUrl ? NOTICE_IMAGE_FEE : 0) }
+          : fields,
+      );
       return { id: existing._id };
     }
 
@@ -291,7 +296,7 @@ export const saveDraft = createServerFn({ method: "POST" })
     return { id: notice._id };
   });
 
-/** Loads one of the current user's drafts (or a revision-requested notice) for editing. */
+/** Loads one of the current user's editable notices (draft, unpaid or revision) for editing. */
 export const getDraft = createServerFn({ method: "GET" })
   .validator((d: unknown) => d as { id: string })
   .handler(async ({ data }) => {
@@ -300,7 +305,7 @@ export const getDraft = createServerFn({ method: "GET" })
     if (
       !notice ||
       notice.ownerUserId !== userId ||
-      (notice.status !== "draft" && notice.status !== "revision_requested")
+      !isEditable(notice.status)
     ) {
       return null;
     }

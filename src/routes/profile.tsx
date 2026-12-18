@@ -639,7 +639,14 @@ function ProfilePage() {
                             </Button>
                           )}
                           {n.status === "pending_payment" && (
-                            <div className="mt-1">{deleteControl(n.id)}</div>
+                            <div className="mt-1 flex flex-col items-end gap-1">
+                              <Button asChild variant="ghost" size="sm">
+                                <Link to="/post-a-notice" search={{ draft: n.id }}>
+                                  Edit
+                                </Link>
+                              </Button>
+                              {deleteControl(n.id)}
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -793,7 +800,14 @@ function ProfilePage() {
                         </p>
                       </div>
                     )}
-                    <div>{deleteControl(n.id)}</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button asChild variant="outline" size="sm">
+                        <Link to="/post-a-notice" search={{ draft: n.id }}>
+                          Edit notice
+                        </Link>
+                      </Button>
+                      {deleteControl(n.id)}
+                    </div>
                   </div>
                 )}
               </article>
