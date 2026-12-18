@@ -32,7 +32,10 @@ export type Store = {
   notices: {
     findOne(q: Record<string, unknown>): Promise<NoticeDoc | null>;
     find(q?: Record<string, unknown>): {
-      sort(key: string, dir?: 1 | -1): { toArray(): Promise<NoticeDoc[]> };
+      sort(key: string, dir?: 1 | -1): {
+        toArray(): Promise<NoticeDoc[]>;
+        limit(n: number): { toArray(): Promise<NoticeDoc[]> };
+      };
       toArray(): Promise<NoticeDoc[]>;
     };
     insertOne(doc: NoticeDoc): Promise<unknown>;

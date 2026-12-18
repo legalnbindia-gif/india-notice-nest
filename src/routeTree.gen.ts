@@ -23,7 +23,9 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminActivityRouteImport } from './routes/admin_.activity'
 import { Route as AdminApprovalsRouteImport } from './routes/admin_.approvals'
+import { Route as AdminApprovedRouteImport } from './routes/admin_.approved'
 import { Route as AdminLoginRouteImport } from './routes/admin_.login'
+import { Route as AdminTransactionsRouteImport } from './routes/admin_.transactions'
 import { Route as DemoAdvancedSearchRouteImport } from './routes/demo_.advanced-search'
 import { Route as FilingsIndexRouteImport } from './routes/filings.index'
 import { Route as FilingsNoticeIdRouteImport } from './routes/filings.$noticeId'
@@ -104,9 +106,19 @@ const AdminApprovalsRoute = AdminApprovalsRouteImport.update({
   path: '/admin/approvals',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminApprovedRoute = AdminApprovedRouteImport.update({
+  id: '/admin_/approved',
+  path: '/admin/approved',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminLoginRoute = AdminLoginRouteImport.update({
   id: '/admin_/login',
   path: '/admin/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminTransactionsRoute = AdminTransactionsRouteImport.update({
+  id: '/admin_/transactions',
+  path: '/admin/transactions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DemoAdvancedSearchRoute = DemoAdvancedSearchRouteImport.update({
@@ -170,7 +182,9 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/admin/activity': typeof AdminActivityRoute
   '/admin/approvals': typeof AdminApprovalsRoute
+  '/admin/approved': typeof AdminApprovedRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/transactions': typeof AdminTransactionsRoute
   '/demo/advanced-search': typeof DemoAdvancedSearchRoute
   '/filings/$noticeId': typeof FilingsNoticeIdRoute
   '/home/newspaper_v1': typeof HomeNewspaper_v1Route
@@ -196,7 +210,9 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/admin/activity': typeof AdminActivityRoute
   '/admin/approvals': typeof AdminApprovalsRoute
+  '/admin/approved': typeof AdminApprovedRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/transactions': typeof AdminTransactionsRoute
   '/demo/advanced-search': typeof DemoAdvancedSearchRoute
   '/filings/$noticeId': typeof FilingsNoticeIdRoute
   '/home/newspaper_v1': typeof HomeNewspaper_v1Route
@@ -223,7 +239,9 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/admin_/activity': typeof AdminActivityRoute
   '/admin_/approvals': typeof AdminApprovalsRoute
+  '/admin_/approved': typeof AdminApprovedRoute
   '/admin_/login': typeof AdminLoginRoute
+  '/admin_/transactions': typeof AdminTransactionsRoute
   '/demo_/advanced-search': typeof DemoAdvancedSearchRoute
   '/filings/$noticeId': typeof FilingsNoticeIdRoute
   '/home_/newspaper_v1': typeof HomeNewspaper_v1Route
@@ -251,7 +269,9 @@ export interface FileRouteTypes {
     | '/terms'
     | '/admin/activity'
     | '/admin/approvals'
+    | '/admin/approved'
     | '/admin/login'
+    | '/admin/transactions'
     | '/demo/advanced-search'
     | '/filings/$noticeId'
     | '/home/newspaper_v1'
@@ -277,7 +297,9 @@ export interface FileRouteTypes {
     | '/terms'
     | '/admin/activity'
     | '/admin/approvals'
+    | '/admin/approved'
     | '/admin/login'
+    | '/admin/transactions'
     | '/demo/advanced-search'
     | '/filings/$noticeId'
     | '/home/newspaper_v1'
@@ -303,7 +325,9 @@ export interface FileRouteTypes {
     | '/terms'
     | '/admin_/activity'
     | '/admin_/approvals'
+    | '/admin_/approved'
     | '/admin_/login'
+    | '/admin_/transactions'
     | '/demo_/advanced-search'
     | '/filings/$noticeId'
     | '/home_/newspaper_v1'
@@ -330,7 +354,9 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   AdminActivityRoute: typeof AdminActivityRoute
   AdminApprovalsRoute: typeof AdminApprovalsRoute
+  AdminApprovedRoute: typeof AdminApprovedRoute
   AdminLoginRoute: typeof AdminLoginRoute
+  AdminTransactionsRoute: typeof AdminTransactionsRoute
   DemoAdvancedSearchRoute: typeof DemoAdvancedSearchRoute
   FilingsNoticeIdRoute: typeof FilingsNoticeIdRoute
   HomeNewspaper_v1Route: typeof HomeNewspaper_v1Route
@@ -442,11 +468,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminApprovalsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin_/approved': {
+      id: '/admin_/approved'
+      path: '/admin/approved'
+      fullPath: '/admin/approved'
+      preLoaderRoute: typeof AdminApprovedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin_/login': {
       id: '/admin_/login'
       path: '/admin/login'
       fullPath: '/admin/login'
       preLoaderRoute: typeof AdminLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/transactions': {
+      id: '/admin_/transactions'
+      path: '/admin/transactions'
+      fullPath: '/admin/transactions'
+      preLoaderRoute: typeof AdminTransactionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/demo_/advanced-search': {
@@ -530,7 +570,9 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   AdminActivityRoute: AdminActivityRoute,
   AdminApprovalsRoute: AdminApprovalsRoute,
+  AdminApprovedRoute: AdminApprovedRoute,
   AdminLoginRoute: AdminLoginRoute,
+  AdminTransactionsRoute: AdminTransactionsRoute,
   DemoAdvancedSearchRoute: DemoAdvancedSearchRoute,
   FilingsNoticeIdRoute: FilingsNoticeIdRoute,
   HomeNewspaper_v1Route: HomeNewspaper_v1Route,

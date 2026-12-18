@@ -101,7 +101,7 @@ function PublishedNotices() {
                   {n.reference}
                 </Link>
               </div>
-              <h2 className="mt-2 font-serif text-xl font-semibold leading-snug">
+              <h2 className="mt-2 break-words font-serif text-xl font-semibold leading-snug">
                 <Link to="/filings/$noticeId" params={{ noticeId: n.id }} className="hover:underline">
                   {n.title}
                 </Link>

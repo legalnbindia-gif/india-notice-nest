@@ -42,7 +42,7 @@ function FilingPage() {
           {notice.reference} · {notice.kind}
         </p>
         <h1
-          className="mt-4 w-fit max-w-full px-2 font-serif text-3xl font-semibold"
+          className="mt-4 w-fit max-w-full break-words px-2 font-serif text-3xl font-semibold"
           style={
             notice.titleBackground
               ? {
@@ -79,7 +79,7 @@ function FilingPage() {
           )}
         </div>
         {shownText ? (
-          <p className="mt-6 whitespace-pre-line font-serif text-lg leading-relaxed">{shownText}</p>
+          <p className="mt-6 whitespace-pre-line break-words font-serif text-lg leading-relaxed">{shownText}</p>
         ) : (
           <p className="mt-6 text-sm text-muted-foreground">
             Translation unavailable

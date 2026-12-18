@@ -40,7 +40,7 @@ import {
 } from "@/lib/post-notice";
 import { subcategoriesForCategory } from "@/lib/notice-taxonomy";
 import { openCashfreeCheckout } from "@/lib/cashfree-checkout";
-import { addDays, formatIstLong, readableTextColor } from "@/lib/util";
+import { addDays, formatIstLong, normalizeAddress, readableTextColor } from "@/lib/util";
 import { cn } from "@/lib/utils";
 
 const TITLE = "Post a legal public notice — Legal Notice Board";
@@ -264,7 +264,7 @@ function PostNotice() {
             type: draft.type,
             registration: draft.registration,
             phone: draft.phone,
-            publicAddress: draft.address,
+            publicAddress: normalizeAddress(draft.address),
             imageUrl,
             titleBackground: draft.titleBackground || null,
             draftId: draftId ?? undefined,
@@ -315,7 +315,7 @@ function PostNotice() {
           type: draft.type,
           registration: draft.registration,
           phone: draft.phone,
-          publicAddress: draft.address,
+          publicAddress: normalizeAddress(draft.address),
           imageUrl: await uploadPendingImage(),
           titleBackground: draft.titleBackground || null,
         },
@@ -997,7 +997,7 @@ function PostNotice() {
                   </p>
                 )}
                 <h3
-                  className="mt-4 text-center text-2xl font-semibold"
+                  className="mt-4 break-words text-center text-2xl font-semibold"
                   style={
                     draft.titleBackground
                       ? {
@@ -1010,7 +1010,7 @@ function PostNotice() {
                   {draft.title}
                 </h3>
                 <div className="rule-double mx-auto mt-4 max-w-[10rem]" />
-                <p className="mt-6 whitespace-pre-line font-serif text-lg leading-relaxed">
+                <p className="mt-6 whitespace-pre-line break-words font-serif text-lg leading-relaxed">
                   {draft.body}
                 </p>
                 <div className="mt-8 text-right text-sm">

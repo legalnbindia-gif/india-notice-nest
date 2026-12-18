@@ -123,7 +123,7 @@ function ApprovalQueue() {
                 {n.reference} · {n.kind}
               </p>
               <h2
-                className="mt-2 w-fit max-w-full px-1 font-serif text-xl font-semibold"
+                className="mt-2 w-fit max-w-full break-words px-1 font-serif text-xl font-semibold"
                 style={
                   n.titleBackground
                     ? { backgroundColor: n.titleBackground, color: readableTextColor(n.titleBackground) }
@@ -176,7 +176,7 @@ function ApprovalQueue() {
                 {selected.reference} · {selected.kind}
               </p>
               <h2
-                className="mt-3 w-fit max-w-full px-1 font-serif text-2xl font-semibold"
+                className="mt-3 w-fit max-w-full break-words px-1 font-serif text-2xl font-semibold"
                 style={
                   selected.titleBackground
                     ? {
@@ -188,7 +188,7 @@ function ApprovalQueue() {
               >
                 {selected.title}
               </h2>
-              <p className="mt-4 whitespace-pre-line font-serif text-lg leading-relaxed">
+              <p className="mt-4 whitespace-pre-line break-words font-serif text-lg leading-relaxed">
                 {selected.body}
               </p>
               {selected.imageUrl && (
@@ -276,11 +276,11 @@ function ApprovalQueue() {
                       : "No translations stored yet."}
                   </p>
                 ) : (
-                  <ul className="mt-2 space-y-2 text-xs text-muted-foreground">
+                  <ul className="mt-2 space-y-3 text-xs text-muted-foreground">
                     {(Object.keys(selected.translations) as TranslationLanguage[]).map((lang) => (
-                      <li key={lang}>
+                      <li key={lang} className="whitespace-pre-line break-words">
                         <span className="font-medium text-foreground">{LANGUAGE_LABELS[lang]}:</span>{" "}
-                        {selected.translations[lang]?.slice(0, 120)}…
+                        {selected.translations[lang]}
                       </li>
                     ))}
                   </ul>

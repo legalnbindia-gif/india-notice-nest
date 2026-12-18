@@ -562,7 +562,7 @@ function ProfilePage() {
                           </Link>
                         </td>
                         <td className="max-w-md px-3 py-3">
-                          <p className="font-serif text-base font-semibold leading-snug">{n.title}</p>
+                          <p className="break-words font-serif text-base font-semibold leading-snug">{n.title}</p>
                           <p className="mt-0.5 text-[11px] text-muted-foreground">
                             {n.kind} · Submitted{" "}
                             {new Date(n.submittedAt).toLocaleDateString("en-IN", {
@@ -629,7 +629,11 @@ function ProfilePage() {
                           {n.status === "pending_payment" && (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="outline" size="sm">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="border-seal bg-seal text-seal-foreground hover:bg-seal/90 hover:text-seal-foreground"
+                                >
                                   Pay
                                 </Button>
                               </DropdownMenuTrigger>
@@ -708,7 +712,7 @@ function ProfilePage() {
                     >
                       {n.reference}
                     </Link>
-                    <h3 className="mt-2 font-serif text-xl font-semibold">{n.title}</h3>
+                    <h3 className="mt-2 break-words font-serif text-xl font-semibold">{n.title}</h3>
                     <p className="mt-2 text-xs text-muted-foreground">
                       Submitted{" "}
                       {new Date(n.submittedAt).toLocaleDateString("en-IN", {

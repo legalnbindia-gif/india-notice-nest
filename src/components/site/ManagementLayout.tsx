@@ -30,8 +30,14 @@ export function ManagementLayout({
               <Link to="/admin/approvals" activeProps={{ className: "font-semibold text-primary" }}>
                 Approval queue
               </Link>
+              <Link to="/admin/approved" activeProps={{ className: "font-semibold text-primary" }}>
+                Approved
+              </Link>
               <Link to="/admin/activity" activeProps={{ className: "font-semibold text-primary" }}>
                 Activity log
+              </Link>
+              <Link to="/admin/transactions" activeProps={{ className: "font-semibold text-primary" }}>
+                Transactions
               </Link>
             </>
           ) : (

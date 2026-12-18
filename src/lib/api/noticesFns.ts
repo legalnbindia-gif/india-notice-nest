@@ -22,7 +22,7 @@ import {
   ACTIVITY_LIMIT,
   type NoticeFilter,
 } from "../server/store";
-import { liveNoticeAmount, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate } from "../util";
+import { liveNoticeAmount, normalizeAddress, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate } from "../util";
 import { cashfreeConfigured, createCashfreeOrder, type CashfreeMode } from "../server/cashfree";
 import type { NoticeDoc, NoticeStatus } from "../server/dbTypes";
 import { cacheGet, cacheGetOrSet, cacheSet, DEFAULT_CACHE_TTL_SECONDS } from "../server/cache";
@@ -165,7 +165,7 @@ export const submitNotice = createServerFn({ method: "POST" })
       registration: data.registration,
       contactEmail: user.email,
       phone: data.phone,
-      publicAddress: data.publicAddress,
+      publicAddress: normalizeAddress(data.publicAddress),
       imageUrl: data.imageUrl ?? null,
       titleBackground: normalizeHexColor(data.titleBackground),
     };
@@ -271,7 +271,7 @@ export const saveDraft = createServerFn({ method: "POST" })
       registration: data.registration ?? "",
       contactEmail: user.email,
       phone: data.phone ?? "",
-      publicAddress: data.publicAddress ?? "",
+      publicAddress: normalizeAddress(data.publicAddress ?? ""),
       imageUrl: data.imageUrl ?? null,
       titleBackground: normalizeHexColor(data.titleBackground),
     };
@@ -779,6 +779,31 @@ export const adminDecide = createServerFn({ method: "POST" })
     }
   });
 
+export const adminApprovedNotices = createServerFn({ method: "GET" }).handler(async () => {
+  await requireAdminId();
+  const store = await getStore();
+  const approved = await listNotices({ status: "approved" });
+  const ids = approved.map((n) => n._id);
+  const paid = ids.length
+    ? await store.payments.find({ noticeId: { $in: ids }, status: "success" }).toArray()
+    : [];
+  const paidByNotice = new Map(paid.map((p) => [p.noticeId, p]));
+  const latest = await store.notices
+    .find({ status: "published" })
+    .sort("publishedAt", -1)
+    .limit(1)
+    .toArray();
+
+  return {
+    rows: approved.map((n) => ({
+      ...toPublic(n, true),
+      paidAmount: paidByNotice.get(n._id)?.amount ?? null,
+      paidGateway: paidByNotice.get(n._id)?.gateway ?? null,
+    })),
+    lastPublishedAt: latest[0]?.publishedAt?.toISOString() ?? null,
+  };
+});
+
 /** Publishes every approved notice in one go. */
 export const adminPublishAllApproved = createServerFn({ method: "POST" }).handler(async () => {
   const adminId = await requireAdminId();
@@ -827,6 +852,11 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
   const successful = payments.filter((p) => p.status === "success");
   const revenue = successful.reduce((s, p) => s + p.amount, 0);
   const successRate = payments.length ? Math.round((successful.length / payments.length) * 100) : 0;
+
+  const lastPublished = all
+    .map((n) => n.publishedAt)
+    .filter((d): d is Date => d !== null)
+    .reduce<Date | null>((max, d) => (!max || d > max ? d : max), null);
 
   // Test and live money must never be added together.
   const gatewayStats = (gateway: string) => {
@@ -921,10 +951,57 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
     upcomingObjections,
     avgSubmissionToPublicationHours: avgHours,
     topPublishers,
+    lastPublishedAt: lastPublished?.toISOString() ?? null,
   };
 });
 
 const ACTIVITY_PAGE_SIZE = 20;
+
+/** Transaction history, paginated and only loaded when an admin opens it. */
+export const adminTransactions = createServerFn({ method: "GET" })
+  .validator((d: unknown) => d as { page?: number })
+  .handler(async ({ data }) => {
+    await requireAdminId();
+    const store = await getStore();
+    const all = (await store.payments.find({}).toArray()).sort(
+      (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+    );
+
+    const pageSize = 25;
+    const pageCount = Math.max(1, Math.ceil(all.length / pageSize));
+    const page = Math.min(Math.max(1, Math.floor(data.page ?? 1)), pageCount);
+    const slice = all.slice((page - 1) * pageSize, page * pageSize);
+
+    const noticeIds = [...new Set(slice.map((p) => p.noticeId))];
+    const userIds = [...new Set(slice.map((p) => p.userId))];
+    const [notices, users] = await Promise.all([
+      noticeIds.length
+        ? store.notices.find({ _id: { $in: noticeIds } }).toArray()
+        : Promise.resolve([]),
+      userIds.length ? store.users.find({ _id: { $in: userIds } }).toArray() : Promise.resolve([]),
+    ]);
+    const referenceById = new Map(notices.map((n) => [n._id, n.reference]));
+    const emailById = new Map(users.map((u) => [u._id, u.email]));
+
+    return {
+      page,
+      pageCount,
+      total: all.length,
+      rows: slice.map((p) => ({
+        id: p._id,
+        orderId: p.orderId,
+        noticeId: p.noticeId,
+        noticeReference: referenceById.get(p.noticeId) ?? p.noticeId,
+        userEmail: emailById.get(p.userId) ?? p.userId,
+        amount: p.amount,
+        status: p.status,
+        gateway: p.gateway,
+        transactionId: p.transactionId,
+        refundId: p.refundId ?? null,
+        createdAt: p.createdAt.toISOString(),
+      })),
+    };
+  });
 
 /** Activity log, paginated and only loaded when the admin opens it. */
 export const adminActivity = createServerFn({ method: "GET" })

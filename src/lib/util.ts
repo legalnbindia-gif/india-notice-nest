@@ -71,6 +71,30 @@ export function readableTextColor(background: string): string | undefined {
   return luminance > 0.6 ? "#111111" : "#ffffff";
 }
 
+/** Trims each line of a free-text address and drops empty lines. */
+export function normalizeAddress(value: string): string {
+  return value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .join("\n");
+}
+
+/** Short relative time, e.g. "just now", "12 minutes ago", "3 days ago". */
+export function timeAgo(value: string | Date | null | undefined, now = Date.now()): string {
+  if (!value) return "never";
+  const then = typeof value === "string" ? new Date(value).getTime() : value.getTime();
+  if (!Number.isFinite(then)) return "never";
+  const seconds = Math.max(0, Math.round((now - then) / 1000));
+  if (seconds < 60) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
 export const TRANSLATION_LANGUAGES = ["en", "hi", "gu", "kn"] as const;
 export type TranslationLanguage = (typeof TRANSLATION_LANGUAGES)[number];
 
