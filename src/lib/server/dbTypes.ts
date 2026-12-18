@@ -133,6 +133,7 @@ export type PaymentCollection = {
 export type ActivityCollection = {
   find(q?: Record<string, unknown>): FindBuilder<ActivityDoc>;
   insertOne(doc: ActivityDoc): Promise<unknown>;
+  deleteMany(q: Record<string, unknown>): Promise<unknown>;
 };
 
 export type SessionCollection = {

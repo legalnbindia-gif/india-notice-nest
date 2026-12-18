@@ -3,6 +3,10 @@ import { getCollections } from "./db";
 import { newId, referenceGenerate } from "../util";
 import { cacheDeleteByPrefix } from "./cache";
 
+/** Activity log retention: prune to the newest 100 once it reaches 500. */
+export const ACTIVITY_LIMIT = 500;
+export const ACTIVITY_KEEP_AFTER_PRUNE = 100;
+
 /**
  * Public notice pages are cached for an hour; every notice write clears them
  * so published, corrected or retracted notices show up immediately.
@@ -47,10 +51,11 @@ export type Store = {
   };
   activity: {
     find(q?: Record<string, unknown>): {
-      sort(key: string, dir?: 1 | -1): { limit(n: number): { toArray(): Promise<ActivityDoc[]> } };
+      sort(key: string, dir?: 1 | -1): { limit(n: number): { toArray(): Promise<ActivityDoc[]> }; toArray(): Promise<ActivityDoc[]> };
       toArray(): Promise<ActivityDoc[]>;
     };
     insertOne(doc: ActivityDoc): Promise<unknown>;
+    deleteMany(q: Record<string, unknown>): Promise<unknown>;
   };
   sessions: {
     findOne(q: Record<string, unknown>): Promise<SessionDoc | null>;
@@ -67,6 +72,13 @@ export async function logActivity(actor: string, action: string, detail: string)
   const s = await getStore();
   const doc: ActivityDoc = { _id: newId("act"), actor, action, detail, at: new Date() };
   await s.activity.insertOne(doc);
+
+  // Keep the log bounded: at 500 entries, prune back to the newest 100.
+  const all = await s.activity.find({}).sort("at", -1).toArray();
+  if (all.length >= ACTIVITY_LIMIT) {
+    const stale = all.slice(ACTIVITY_KEEP_AFTER_PRUNE).map((a) => a._id);
+    if (stale.length > 0) await s.activity.deleteMany({ _id: { $in: stale } });
+  }
 }
 
 export async function findUserByEmail(email: string): Promise<UserDoc | null> {

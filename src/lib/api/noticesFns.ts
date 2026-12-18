@@ -19,6 +19,7 @@ import {
   updateNotice,
   updateNotices,
   invalidatePublicCache,
+  ACTIVITY_LIMIT,
   type NoticeFilter,
 } from "../server/store";
 import { liveNoticeAmount, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate } from "../util";
@@ -671,7 +672,6 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
   const store = await getStore();
   const all = await store.notices.find({}).toArray();
   const payments = await store.payments.find({}).toArray();
-  const activity = await listActivity(30);
 
   const users = await store.users.find({}).toArray();
   const byStatus: Record<string, number> = {};
@@ -680,6 +680,23 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
   const successful = payments.filter((p) => p.status === "success");
   const revenue = successful.reduce((s, p) => s + p.amount, 0);
   const successRate = payments.length ? Math.round((successful.length / payments.length) * 100) : 0;
+
+  // Test and live money must never be added together.
+  const gatewayStats = (gateway: string) => {
+    const rows = payments.filter((p) => p.gateway === gateway);
+    const won = rows.filter((p) => p.status === "success");
+    return {
+      revenue: won.reduce((s, p) => s + p.amount, 0),
+      attempts: rows.length,
+      successful: won.length,
+      failed: rows.filter((p) => p.status === "failed").length,
+    };
+  };
+  const byGateway = [
+    { key: "cashfree_prod", label: "Live" },
+    { key: "cashfree_test", label: "Test" },
+    { key: "simulated", label: "Simulated" },
+  ].map((g) => ({ ...g, ...gatewayStats(g.key) }));
 
   const byCategory: Record<string, number> = {};
   const byState: Record<string, number> = {};
@@ -748,6 +765,7 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
       successful: successful.length,
       failed: payments.filter((p) => p.status === "failed").length,
       successRate,
+      byGateway,
     },
     byCategory,
     byState,
@@ -756,15 +774,34 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
     upcomingObjections,
     avgSubmissionToPublicationHours: avgHours,
     topPublishers,
-    activity: activity.map((a) => ({
-      id: a._id,
-      actor: a.actor,
-      action: a.action,
-      detail: a.detail,
-      at: a.at.toISOString(),
-    })),
   };
 });
+
+const ACTIVITY_PAGE_SIZE = 20;
+
+/** Activity log, paginated and only loaded when the admin opens it. */
+export const adminActivity = createServerFn({ method: "GET" })
+  .validator((d: unknown) => d as { page?: number })
+  .handler(async ({ data }) => {
+    await requireAdminId();
+    const all = await listActivity(ACTIVITY_LIMIT);
+    const pageCount = Math.max(1, Math.ceil(all.length / ACTIVITY_PAGE_SIZE));
+    const page = Math.min(Math.max(1, Math.floor(data.page ?? 1)), pageCount);
+    return {
+      page,
+      pageCount,
+      total: all.length,
+      rows: all
+        .slice((page - 1) * ACTIVITY_PAGE_SIZE, page * ACTIVITY_PAGE_SIZE)
+        .map((a) => ({
+          id: a._id,
+          actor: a.actor,
+          action: a.action,
+          detail: a.detail,
+          at: a.at.toISOString(),
+        })),
+    };
+  });
 
 export type AdminDashboardData = Awaited<ReturnType<typeof adminDashboard>>;
 export type AdminQueueData = Awaited<ReturnType<typeof adminQueue>>;

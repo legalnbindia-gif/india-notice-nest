@@ -85,12 +85,22 @@ function AdminDashboard() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="border border-border bg-card p-5">
-          <h2 className="font-serif text-xl font-semibold">Payments (test mode)</h2>
+          <h2 className="font-serif text-xl font-semibold">Payments collected</h2>
           <p className="mt-5 font-serif text-3xl">₹{data.payments.revenue}</p>
           <p className="text-xs text-muted-foreground">
             {data.payments.successful} successful of {data.payments.attempts} attempts ·{" "}
             {data.payments.successRate}% success · {data.payments.failed} failed
           </p>
+          <dl className="mt-4 space-y-1 border-t border-border pt-3 text-sm">
+            {data.payments.byGateway.map((g) => (
+              <div key={g.key} className="flex items-center justify-between gap-2">
+                <dt className="text-muted-foreground">{g.label}</dt>
+                <dd className="font-mono">
+                  ₹{g.revenue} · {g.successful}/{g.attempts}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </section>
         <section className="border border-border bg-card p-5">
           <h2 className="font-serif text-xl font-semibold">Record integrity</h2>
@@ -184,21 +194,6 @@ function AdminDashboard() {
           </section>
         ))}
       </div>
-
-      <section className="mt-6 border border-border p-5">
-        <h2 className="font-serif text-xl font-semibold">Recent activity</h2>
-        <ul className="mt-4 space-y-3 text-sm text-muted-foreground">
-          {data.activity.map((a) => (
-            <li key={a.id} className="break-words">
-              <span className="font-mono text-xs">
-                {new Date(a.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
-              </span>{" "}
-              — {a.action.replace(/_/g, " ")} · {a.detail}
-            </li>
-          ))}
-          {data.activity.length === 0 && <li>No activity yet.</li>}
-        </ul>
-      </section>
     </ManagementLayout>
   );
 }

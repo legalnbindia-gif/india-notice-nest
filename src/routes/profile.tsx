@@ -318,7 +318,7 @@ function ProfilePage() {
           { label: "Approved · awaiting registry", value: approved },
           { label: "Awaiting payment", value: awaitingPayment },
           { label: "Awaiting review", value: pending },
-          { label: "Paid (test mode)", value: `₹${paidTotal}` },
+          { label: "Paid", value: `₹${paidTotal}` },
         ]}
       />
       <nav
