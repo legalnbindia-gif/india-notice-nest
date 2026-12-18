@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { randomUUID } from "node:crypto";
 import { requireUserId, requireAdminId } from "../server/guards";
-import { currentSessionId } from "../server/auth";
+import { currentSessionId, ENV_ADMIN_ID, envAdminCredentials } from "../server/auth";
 import {
   findNotice,
   findNoticeByReference,
@@ -28,6 +28,7 @@ import type { NoticeDoc, NoticeStatus } from "../server/dbTypes";
 import { cacheGet, cacheGetOrSet, cacheSet, DEFAULT_CACHE_TTL_SECONDS } from "../server/cache";
 import { markPaymentPaid, refundPayment, verifyCashfreePayment } from "../server/payments";
 import { translateNoticeBody } from "../server/translate";
+import { acquireLock, releaseLock } from "../server/lock";
 
 export type SubmitNoticeInput = {
   category: string;
@@ -82,6 +83,9 @@ export type NoticePublic = {
   translationsError: string | null;
   sourceLanguage: string;
   titleTranslations: Record<string, string>;
+  /** Owner/admin only: who last decided on this notice. */
+  reviewedByEmail?: string | null;
+  reviewedAt?: string | null;
   /** Admin queue only: what was actually paid, which can differ from the listed fee. */
   paidAmount?: number | null;
   paidGateway?: string | null;
@@ -120,6 +124,12 @@ export function toPublic(n: NoticeDoc, isOwnerOrAdmin: boolean): NoticePublic {
     translationsError: n.translationsError,
     sourceLanguage: n.sourceLanguage ?? "en",
     titleTranslations: n.titleTranslations ?? {},
+    ...(isOwnerOrAdmin
+      ? {
+          reviewedByEmail: n.reviewedByEmail ?? null,
+          reviewedAt: n.reviewedAt ? n.reviewedAt.toISOString() : null,
+        }
+      : {}),
   };
 }
 
@@ -684,57 +694,89 @@ export const adminDecide = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const adminId = await requireAdminId();
-    const notice = await findNotice(data.noticeId);
-    if (!notice) throw new Error("Notice not found.");
-
-    if (data.decision === "approve") {
-      if (notice.status !== "pending_review") {
-        throw new Error("Only notices awaiting review can be approved.");
-      }
-      if (data.reason.trim()) {
-        throw new Error(
-          "Clear the reason to approve, or request a revision/rejection instead.",
-        );
-      }
-      await updateNotice(notice._id, { status: "approved", reason: null });
-      await logActivity(adminId, "notice_approved", `${notice.reference} approved`);
-      return { status: "approved" as const };
-    }
-
-    if (data.decision === "publish") {
-      if (notice.status !== "approved") {
-        throw new Error("Only approved notices can be added to the registry.");
-      }
-      const now = new Date();
-      await updateNotice(notice._id, {
-        status: "published",
-        publishedAt: now,
-        objectionEndDate: objectionEndDate(now, notice.objectionDays),
-        reason: null,
-      });
-      await logActivity(adminId, "notice_published", `${notice.reference} published`);
-      return { status: "published" as const };
-    }
-
-    if (data.reason.trim().length < 3) {
+    const lockName = `notice:${data.noticeId}`;
+    const lock = await acquireLock(lockName);
+    if (!lock) {
       throw new Error(
-        "A reason of at least 3 characters is required to request a revision or reject a notice.",
+        "Another administrator is reviewing this notice right now. Please try again in a moment.",
       );
     }
-    const status: NoticeStatus =
-      data.decision === "revision" ? "revision_requested" : "rejected";
 
-    if (status === "rejected") {
-      const paid = await (await getStore()).payments.findOne({
-        noticeId: notice._id,
-        status: "success",
+    try {
+      const store = await getStore();
+      const adminEmail =
+        adminId === ENV_ADMIN_ID
+          ? (envAdminCredentials()?.username ?? adminId)
+          : ((await store.admins.findOne({ _id: adminId }))?.email ?? adminId);
+      const reviewer = {
+        reviewedById: adminId,
+        reviewedByEmail: adminEmail,
+        reviewedAt: new Date(),
+      };
+
+      const notice = await findNotice(data.noticeId);
+      if (!notice) throw new Error("Notice not found.");
+
+      if (data.decision === "approve") {
+        if (notice.status !== "pending_review") {
+          throw new Error("Only notices awaiting review can be approved.");
+        }
+        if (data.reason.trim()) {
+          throw new Error(
+            "Clear the reason to approve, or request a revision/rejection instead.",
+          );
+        }
+        await updateNotice(notice._id, { status: "approved", reason: null, ...reviewer });
+        await logActivity(adminId, "notice_approved", `${notice.reference} approved by ${adminEmail}`);
+        return { status: "approved" as const };
+      }
+
+      if (data.decision === "publish") {
+        if (notice.status !== "approved") {
+          throw new Error("Only approved notices can be added to the registry.");
+        }
+        const now = new Date();
+        await updateNotice(notice._id, {
+          status: "published",
+          publishedAt: now,
+          objectionEndDate: objectionEndDate(now, notice.objectionDays),
+          reason: null,
+          ...reviewer,
+        });
+        await logActivity(adminId, "notice_published", `${notice.reference} published`);
+        return { status: "published" as const };
+      }
+
+      if (data.reason.trim().length < 3) {
+        throw new Error(
+          "A reason of at least 3 characters is required to request a revision or reject a notice.",
+        );
+      }
+      const status: NoticeStatus =
+        data.decision === "revision" ? "revision_requested" : "rejected";
+
+      if (status === "rejected") {
+        const paid = await store.payments.findOne({
+          noticeId: notice._id,
+          status: "success",
+        });
+        if (paid) await refundPayment(paid, `Rejected notice ${notice.reference}`);
+      }
+
+      await updateNotice(notice._id, {
+        status,
+        reason: data.reason.trim(),
+        ...reviewer,
       });
-      if (paid) await refundPayment(paid, `Rejected notice ${notice.reference}`);
+      await logActivity(
+        adminId,
+        `notice_${status}`,
+        `${notice.reference} · ${data.reason.slice(0, 80)} (by ${adminEmail})`,
+      );
+      return { status };
+    } finally {
+      await releaseLock(lockName, lock);
     }
-
-    await updateNotice(notice._id, { status, reason: data.reason.trim() });
-    await logActivity(adminId, `notice_${status}`, `${notice.reference} · ${data.reason.slice(0, 80)}`);
-    return { status };
   });
 
 /** Publishes every approved notice in one go. */
@@ -742,6 +784,12 @@ export const adminPublishAllApproved = createServerFn({ method: "POST" }).handle
   const adminId = await requireAdminId();
   const approved = await listNotices({ status: "approved" });
   if (approved.length === 0) return { published: 0 };
+
+  const store = await getStore();
+  const adminEmail =
+    adminId === ENV_ADMIN_ID
+      ? (envAdminCredentials()?.username ?? adminId)
+      : ((await store.admins.findOne({ _id: adminId }))?.email ?? adminId);
 
   const now = new Date();
   await updateNotices(
@@ -752,13 +800,16 @@ export const adminPublishAllApproved = createServerFn({ method: "POST" }).handle
         publishedAt: now,
         objectionEndDate: objectionEndDate(now, notice.objectionDays),
         reason: null,
+        reviewedById: adminId,
+        reviewedByEmail: adminEmail,
+        reviewedAt: now,
       },
     })),
   );
   await logActivity(
     adminId,
     "notices_published",
-    `${approved.length} approved notice(s) added to the registry`,
+    `${approved.length} approved notice(s) added to the registry by ${adminEmail}`,
   );
   return { published: approved.length };
 });

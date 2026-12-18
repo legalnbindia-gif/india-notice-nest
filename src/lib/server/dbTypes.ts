@@ -59,6 +59,10 @@ export type NoticeDoc = {
   sourceLanguage: string;
   /** Title translations; body translations live in `translations`. */
   titleTranslations: Record<string, string>;
+  /** The admin who last decided on this notice, and when. */
+  reviewedById?: string | null;
+  reviewedByEmail?: string | null;
+  reviewedAt?: Date | null;
 };
 
 export type PaymentDoc = {

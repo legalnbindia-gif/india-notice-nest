@@ -210,6 +210,12 @@ function StatusPanel({ notice }: { notice: NoticePublic }) {
           <span className="font-medium">Review feedback:</span> {notice.reason}
         </p>
       )}
+      {notice.reviewedByEmail && notice.reviewedAt && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Last reviewed by {notice.reviewedByEmail} on{" "}
+          {formatIstDateTime(new Date(notice.reviewedAt))} IST
+        </p>
+      )}
       <p className="mt-2 text-xs text-muted-foreground">
         Last updated {formatIstDateTime(new Date(notice.updatedAt))} IST
       </p>
