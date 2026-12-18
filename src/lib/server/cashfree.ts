@@ -1,0 +1,136 @@
+/**
+ * Cashfree payment gateway (API v6, 2026-01-01).
+ *
+ * Two environments share this code:
+ *   - test       → https://sandbox.cashfree.com/pg   (CASHFREE_TEST_APP_ID / CASHFREE_TEST_SECRET_KEY)
+ *   - production → https://api.cashfree.com/pg       (CASHFREE_PROD_APP_ID / CASHFREE_PROD_SECRET_KEY)
+ *
+ * When the keys for an environment are absent the order falls back to a
+ * clearly-labelled local simulation so the flow still works.
+ */
+export type CashfreeMode = "test" | "production";
+
+const BASE_URLS: Record<CashfreeMode, string> = {
+  test: "https://sandbox.cashfree.com/pg",
+  production: "https://api.cashfree.com/pg",
+};
+
+const API_VERSION = "2026-01-01";
+
+function credentials(mode: CashfreeMode): { id: string; secret: string } | null {
+  if (mode === "production") {
+    const id = process.env["CASHFREE_PROD_APP_ID"];
+    const secret = process.env["CASHFREE_PROD_SECRET_KEY"];
+    return id && secret ? { id, secret } : null;
+  }
+  const id = process.env["CASHFREE_TEST_APP_ID"] || process.env["CASHFREE_APP_ID"];
+  const secret = process.env["CASHFREE_TEST_SECRET_KEY"] || process.env["CASHFREE_SECRET"];
+  return id && secret ? { id, secret } : null;
+}
+
+export function cashfreeConfigured(mode: CashfreeMode): boolean {
+  return credentials(mode) !== null;
+}
+
+export type CreateOrderResult = {
+  orderId: string;
+  paymentSessionId: string | null;
+  mode: "cashfree" | "simulated";
+};
+
+function authHeaders(mode: CashfreeMode): Record<string, string> {
+  const creds = credentials(mode);
+  if (!creds) throw new Error(`Cashfree ${mode} credentials are not configured.`);
+  return {
+    "Content-Type": "application/json",
+    "x-api-version": API_VERSION,
+    "x-client-id": creds.id,
+    "x-client-secret": creds.secret,
+  };
+}
+
+/**
+ * Public origin for the post-payment redirect. Cashfree rejects localhost,
+ * so the return_url is omitted unless this is a real public URL.
+ */
+function publicBaseUrl(): string | null {
+  const raw = process.env["PUBLIC_BASE_URL"]?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (!/^https?:$/.test(url.protocol)) return null;
+    if (["localhost", "127.0.0.1", "0.0.0.0"].includes(url.hostname)) return null;
+    return raw.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+export async function createCashfreeOrder(params: {
+  orderId: string;
+  amount: number;
+  customerEmail: string;
+  customerName: string;
+  customerPhone?: string;
+  noticeReference: string;
+  mode: CashfreeMode;
+}): Promise<CreateOrderResult> {
+  if (!cashfreeConfigured(params.mode)) {
+    return { orderId: params.orderId, paymentSessionId: null, mode: "simulated" };
+  }
+
+  const phone = (params.customerPhone ?? "").replace(/\D/g, "").slice(-10) || "9999999999";
+  const baseUrl = publicBaseUrl();
+
+  const res = await fetch(`${BASE_URLS[params.mode]}/orders`, {
+    method: "POST",
+    headers: authHeaders(params.mode),
+    signal: AbortSignal.timeout(10000),
+    body: JSON.stringify({
+      order_id: params.orderId,
+      order_amount: params.amount,
+      order_currency: "INR",
+      customer_details: {
+        customer_id: params.noticeReference,
+        customer_email: params.customerEmail,
+        customer_name: params.customerName,
+        customer_phone: phone,
+      },
+      order_meta: baseUrl ? { return_url: `${baseUrl}/profile` } : undefined,
+      order_note: `Publication fee · ${params.noticeReference}`,
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Cashfree order failed (${res.status}): ${body.slice(0, 200)}`);
+  }
+  const json = (await res.json()) as { order_id?: string; payment_session_id?: string };
+  if (!json.order_id) throw new Error("Cashfree did not return an order id.");
+  return {
+    orderId: json.order_id,
+    paymentSessionId: json.payment_session_id ?? null,
+    mode: "cashfree",
+  };
+}
+
+export async function verifyCashfreeOrder(
+  orderId: string,
+  mode: CashfreeMode,
+): Promise<{ paid: boolean; transactionId: string | null }> {
+  const res = await fetch(
+    `${BASE_URLS[mode]}/orders/${encodeURIComponent(orderId)}`,
+    {
+      headers: authHeaders(mode),
+      signal: AbortSignal.timeout(10000),
+    },
+  );
+  if (!res.ok) throw new Error(`Cashfree verify failed (${res.status}).`);
+  const json = (await res.json()) as {
+    order_status?: string;
+    order_meta?: { transaction_id?: string };
+  };
+  return {
+    paid: json.order_status === "PAID",
+    transactionId: json.order_meta?.transaction_id ?? null,
+  };
+}

@@ -1,0 +1,139 @@
+export type UserDoc = {
+  _id: string;
+  email: string;
+  passwordHash: string;
+  name: string;
+  createdAt: Date;
+};
+
+export type AdminDoc = {
+  _id: string;
+  email: string;
+  passwordHash: string;
+  createdAt: Date;
+};
+
+export type NoticeStatus =
+  | "pending_payment"
+  | "pending_review"
+  | "approved"
+  | "published"
+  | "revision_requested"
+  | "rejected";
+
+export type NoticeDoc = {
+  _id: string;
+  reference: string;
+  ownerUserId: string;
+  category: string;
+  subcategory: string;
+  title: string;
+  city: string;
+  state: string;
+  body: string;
+  objectionDays: number;
+  publisherName: string;
+  publisherType: string;
+  registration: string;
+  contactEmail: string;
+  phone: string;
+  publicAddress: string;
+  imageUrl: string | null;
+  /** Optional background colour for the title, as #rrggbb. */
+  titleBackground: string | null;
+  status: NoticeStatus;
+  /** Where the notice came from: a newspaper import or a user submission. */
+  source: "newspaper" | "user";
+  kind: "Original" | "Correction" | "Retraction";
+  previousNoticeId: string | null;
+  reason: string | null;
+  submittedAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  objectionEndDate: Date | null;
+  amount: number;
+  translations: Record<string, string>;
+  translationsError: string | null;
+  /** Language the notice was originally written in (defaults to "en"). */
+  sourceLanguage: string;
+  /** Title translations; body translations live in `translations`. */
+  titleTranslations: Record<string, string>;
+};
+
+export type PaymentDoc = {
+  _id: string;
+  noticeId: string;
+  userId: string;
+  amount: number;
+  status: "success" | "failed" | "pending";
+  gateway: "cashfree_test" | "cashfree_prod" | "simulated";
+  orderId: string;
+  transactionId: string | null;
+  createdAt: Date;
+};
+
+export type ActivityDoc = {
+  _id: string;
+  actor: string;
+  action: string;
+  detail: string;
+  at: Date;
+};
+
+export type SessionDoc = {
+  _id: string;
+  kind: "user" | "admin";
+  subjectId: string;
+  createdAt: Date;
+  expiresAt: Date;
+};
+
+export type Collections = {
+  users: UserCollection;
+  admins: AdminCollection;
+  notices: NoticeCollection;
+  payments: PaymentCollection;
+  activity: ActivityCollection;
+  sessions: SessionCollection;
+};
+
+export interface FindBuilder<T> {
+  sort(key: string, dir?: 1 | -1): { toArray(): Promise<T[]>; limit(n: number): { toArray(): Promise<T[]> } };
+  limit(n: number): { sort(key: string, dir?: 1 | -1): { toArray(): Promise<T[]> } };
+  toArray(): Promise<T[]>;
+}
+
+export type UserCollection = {
+  findOne(q: Record<string, unknown>): Promise<UserDoc | null>;
+  insertOne(doc: UserDoc): Promise<unknown>;
+};
+
+export type AdminCollection = {
+  findOne(q: Record<string, unknown>): Promise<AdminDoc | null>;
+  insertOne(doc: AdminDoc): Promise<unknown>;
+};
+
+export type NoticeCollection = {
+  findOne(q: Record<string, unknown>): Promise<NoticeDoc | null>;
+  find(q?: Record<string, unknown>): FindBuilder<NoticeDoc>;
+  insertOne(doc: NoticeDoc): Promise<unknown>;
+  updateOne(q: Record<string, unknown>, patch: { $set: Partial<NoticeDoc> }): Promise<unknown>;
+};
+
+export type PaymentCollection = {
+  findOne(q: Record<string, unknown>): Promise<PaymentDoc | null>;
+  find(q?: Record<string, unknown>): FindBuilder<PaymentDoc>;
+  insertOne(doc: PaymentDoc): Promise<unknown>;
+  updateOne(q: Record<string, unknown>, patch: { $set: Partial<PaymentDoc> }): Promise<unknown>;
+};
+
+export type ActivityCollection = {
+  find(q?: Record<string, unknown>): FindBuilder<ActivityDoc>;
+  insertOne(doc: ActivityDoc): Promise<unknown>;
+};
+
+export type SessionCollection = {
+  findOne(q: Record<string, unknown>): Promise<SessionDoc | null>;
+  insertOne(doc: SessionDoc): Promise<unknown>;
+  deleteOne(q: Record<string, unknown>): Promise<unknown>;
+};

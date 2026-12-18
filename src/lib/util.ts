@@ -1,0 +1,95 @@
+import type { NoticeDoc, NoticeStatus } from "./server/dbTypes";
+
+export function referenceGenerate(): string {
+  return `LNB-2026-${String(Math.floor(100000 + Math.random() * 900000))}`;
+}
+
+export function newId(prefix: string): string {
+  const rnd = Math.random().toString(36).slice(2, 10);
+  return `${prefix}_${Date.now().toString(36)}${rnd}`;
+}
+
+/** YYYY-MM-DD in India time (UTC+5:30). */
+export function istDateKey(d: Date): string {
+  const ist = new Date(d.getTime() + 5.5 * 60 * 60 * 1000);
+  return ist.toISOString().slice(0, 10);
+}
+
+export function addDays(d: Date, days: number): Date {
+  const out = new Date(d);
+  out.setDate(out.getDate() + days);
+  return out;
+}
+
+export function objectionEndDate(publishedAt: Date, days: number): Date | null {
+  if (!days) return null;
+  return addDays(publishedAt, days);
+}
+
+/** "14 January 2027" style display from a Date. */
+export function formatIstLong(d: Date): string {
+  return d.toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+export function formatIstDateTime(d: Date): string {
+  return d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+}
+
+export const NOTICE_FEE = 100;
+/** Extra fee when a supporting image is attached to a notice. */
+export const NOTICE_IMAGE_FEE = 200;
+
+/** Real-money price while the live gateway is being rolled out. */
+export const LIVE_NOTICE_FEE = 10;
+export const LIVE_IMAGE_FEE = 20;
+
+/** Amount charged by the live payment gateway (small real charge). */
+export function liveNoticeAmount(hasImage: boolean): number {
+  return LIVE_NOTICE_FEE + (hasImage ? LIVE_IMAGE_FEE : 0);
+}
+
+/** Validates an optional #rrggbb colour, returning null when absent or invalid. */
+export function normalizeHexColor(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
+/** Black or white text, whichever reads better on the given background. */
+export function readableTextColor(background: string): string | undefined {
+  const hex = normalizeHexColor(background);
+  if (!hex) return undefined;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.6 ? "#111111" : "#ffffff";
+}
+
+export const TRANSLATION_LANGUAGES = ["en", "hi", "gu", "kn"] as const;
+export type TranslationLanguage = (typeof TRANSLATION_LANGUAGES)[number];
+
+export const LANGUAGE_LABELS: Record<TranslationLanguage, string> = {
+  en: "English",
+  hi: "Hindi",
+  gu: "Gujarati",
+  kn: "Kannada",
+};
+
+const STATUS_ORDER: NoticeStatus[] = [
+  "pending_payment",
+  "pending_review",
+  "approved",
+  "published",
+  "revision_requested",
+  "rejected",
+];
+
+export function statusRank(s: NoticeStatus): number {
+  return STATUS_ORDER.indexOf(s);
+}

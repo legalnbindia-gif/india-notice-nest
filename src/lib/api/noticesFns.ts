@@ -1,0 +1,678 @@
+import { createServerFn } from "@tanstack/react-start";
+import { randomUUID } from "node:crypto";
+import { requireUserId, requireAdminId } from "../server/guards";
+import { currentSessionId } from "../server/auth";
+import {
+  findNotice,
+  findNoticeByReference,
+  findPayment,
+  getStore,
+  insertNotice,
+  insertPayment,
+  listActivity,
+  listNotices,
+  listNoticesByOwner,
+  listPayments,
+  listPublishedByOwner,
+  listPublishedNotices,
+  logActivity,
+  updateNotice,
+  updateNotices,
+  updatePayment,
+  type NoticeFilter,
+} from "../server/store";
+import { liveNoticeAmount, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate } from "../util";
+import { translateNoticeBody } from "../server/translate";
+import { cashfreeConfigured, createCashfreeOrder, verifyCashfreeOrder, type CashfreeMode } from "../server/cashfree";
+import type { NoticeDoc, NoticeStatus } from "../server/dbTypes";
+import { cacheGet, cacheGetOrSet, cacheSet, DEFAULT_CACHE_TTL_SECONDS } from "../server/cache";
+
+export type SubmitNoticeInput = {
+  category: string;
+  subcategory: string;
+  title: string;
+  city: string;
+  state: string;
+  body: string;
+  objectionDays: string;
+  name: string;
+  type: string;
+  registration: string;
+  phone: string;
+  publicAddress: string;
+  imageUrl: string | null;
+  titleBackground?: string | null;
+  kind?: "Original" | "Correction" | "Retraction";
+  previousNoticeId?: string;
+};
+
+export type NoticePublic = {
+  id: string;
+  reference: string;
+  category: string;
+  subcategory: string;
+  title: string;
+  city: string;
+  state: string;
+  body: string;
+  objectionDays: number;
+  publisherName: string;
+  publisherType: string;
+  registration: string;
+  contactEmail: string | null;
+  publicAddress: string | null;
+  imageUrl: string | null;
+  titleBackground: string | null;
+  status: NoticeStatus;
+  source: "newspaper" | "user";
+  kind: string;
+  previousNoticeId: string | null;
+  reason: string | null;
+  submittedAt: string;
+  updatedAt: string;
+  publishedAt: string | null;
+  objectionEndDate: string | null;
+  amount: number;
+  translations: Record<string, string>;
+  translationsError: string | null;
+  sourceLanguage: string;
+  titleTranslations: Record<string, string>;
+};
+
+export function toPublic(n: NoticeDoc, isOwnerOrAdmin: boolean): NoticePublic {
+  return {
+    id: n._id,
+    reference: n.reference,
+    category: n.category,
+    subcategory: n.subcategory ?? "",
+    title: n.title,
+    city: n.city,
+    state: n.state,
+    body: n.body,
+    objectionDays: n.objectionDays,
+    publisherName: n.publisherName,
+    publisherType: n.publisherType,
+    registration: n.registration,
+    contactEmail: isOwnerOrAdmin ? n.contactEmail : n.status === "published" ? n.contactEmail : null,
+    publicAddress: n.status === "published" ? n.publicAddress || null : null,
+    imageUrl: n.imageUrl,
+    titleBackground: n.titleBackground ?? null,
+    status: n.status,
+    source: n.source ?? "user",
+    kind: n.kind,
+    previousNoticeId: n.previousNoticeId,
+    reason: n.reason,
+    submittedAt: n.submittedAt.toISOString(),
+    updatedAt: (n.updatedAt ?? n.submittedAt).toISOString(),
+    publishedAt: n.publishedAt ? n.publishedAt.toISOString() : null,
+    objectionEndDate: n.objectionEndDate ? n.objectionEndDate.toISOString() : null,
+    amount: n.amount,
+    translations: n.translations,
+    translationsError: n.translationsError,
+    sourceLanguage: n.sourceLanguage ?? "en",
+    titleTranslations: n.titleTranslations ?? {},
+  };
+}
+
+// Public read models are cached for an hour; writes invalidate these keys
+// (see invalidatePublicCache in store.ts).
+const PUBLIC_LIST_KEY = "lnb:public:notices";
+const noticeCacheKey = (lookup: string) => `lnb:notice:${lookup}`;
+const publisherCacheKey = (userId: string) => `lnb:publisher:${userId}`;
+
+export const submitNotice = createServerFn({ method: "POST" })
+  .validator((d: unknown) => d as SubmitNoticeInput)
+  .handler(async ({ data }) => {
+    const userId = await requireUserId();
+    const store = await getStore();
+    const user = await store.users.findOne({ _id: userId });
+    if (!user) throw new Error("Please log in again.");
+
+    const objectionDays = Number(data.objectionDays);
+    const reference = referenceGenerate();
+    const notice = await insertNotice({
+      reference,
+      ownerUserId: userId,
+      category: data.category,
+      subcategory: data.subcategory ?? "",
+      title: data.title,
+      city: data.city,
+      state: data.state,
+      body: data.body,
+      objectionDays,
+      publisherName: data.name,
+      publisherType: data.type,
+      registration: data.registration,
+      contactEmail: user.email,
+      phone: data.phone,
+      publicAddress: data.publicAddress,
+      imageUrl: data.imageUrl ?? null,
+      titleBackground: normalizeHexColor(data.titleBackground),
+      status: "pending_payment",
+      source: "user",
+      kind: data.kind ?? "Original",
+      previousNoticeId: data.previousNoticeId ?? null,
+      reason: null,
+      amount: NOTICE_FEE + (data.imageUrl ? NOTICE_IMAGE_FEE : 0),
+    } as never);
+
+    await logActivity(userId, "notice_submitted", `${reference} · ${data.title}`);
+    return {
+      id: notice._id,
+      reference,
+      amount: notice.amount,
+      liveAmount: liveNoticeAmount(Boolean(data.imageUrl)),
+    };
+  });
+
+export type PaymentProvider = "stub" | "cashfree_test" | "cashfree_prod";
+
+function cashfreeModeFor(provider: PaymentProvider): CashfreeMode | null {
+  if (provider === "cashfree_test") return "test";
+  if (provider === "cashfree_prod") return "production";
+  return null;
+}
+
+export const startPayment = createServerFn({ method: "POST" })
+  .validator((d: unknown) => d as { noticeId: string; provider?: PaymentProvider })
+  .handler(async ({ data }) => {
+    const userId = await requireUserId();
+    const notice = await findNotice(data.noticeId);
+    if (!notice || notice.ownerUserId !== userId) throw new Error("Notice not found.");
+    if (notice.status !== "pending_payment") throw new Error("This notice is not awaiting payment.");
+
+    const store = await getStore();
+    const user = await store.users.findOne({ _id: userId });
+    if (!user) throw new Error("Please log in again.");
+
+    const provider = data.provider ?? "stub";
+    const cashfreeMode = cashfreeModeFor(provider);
+    if (cashfreeMode && !cashfreeConfigured(cashfreeMode)) {
+      throw new Error(
+        `Cashfree ${cashfreeMode === "production" ? "live" : "test"} keys are not configured.`,
+      );
+    }
+
+    const orderId = `order_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
+    // The live gateway charges a small real amount; test/stub use the full fee.
+    const chargeAmount =
+      cashfreeMode === "production"
+        ? liveNoticeAmount(Boolean(notice.imageUrl))
+        : notice.amount;
+    const payment = await insertPayment({
+      noticeId: notice._id,
+      userId,
+      amount: chargeAmount,
+      status: "pending",
+      gateway: cashfreeMode
+        ? cashfreeMode === "production"
+          ? "cashfree_prod"
+          : "cashfree_test"
+        : "simulated",
+      orderId,
+      transactionId: null,
+    });
+
+    if (!cashfreeMode) {
+      // Stub payment: the UI confirms it and marks it paid.
+      return {
+        paymentId: payment._id,
+        orderId,
+        mode: "simulated" as const,
+        paymentSessionId: null,
+        amount: chargeAmount,
+      };
+    }
+
+    const order = await createCashfreeOrder({
+      orderId,
+      amount: chargeAmount,
+      customerEmail: user.email,
+      customerName: user.name,
+      customerPhone: notice.phone,
+      noticeReference: notice.reference,
+      mode: cashfreeMode,
+    });
+
+    return {
+      paymentId: payment._id,
+      orderId,
+      mode: order.mode,
+      paymentSessionId: order.paymentSessionId,
+      amount: chargeAmount,
+    };
+  });
+
+export const confirmPayment = createServerFn({ method: "POST" })
+  .validator((d: unknown) => d as { paymentId: string; simulate: boolean })
+  .handler(async ({ data }) => {
+    const userId = await requireUserId();
+    const payment = await findPayment(data.paymentId);
+    if (!payment || payment.userId !== userId) throw new Error("Payment not found.");
+    if (payment.status === "success") return { ok: true };
+
+    const cashfreeMode: CashfreeMode | null =
+      payment.gateway === "cashfree_prod"
+        ? "production"
+        : payment.gateway === "cashfree_test"
+          ? "test"
+          : null;
+
+    let transactionId: string | null = null;
+    if (!data.simulate && cashfreeMode) {
+      const result = await verifyCashfreeOrder(payment.orderId, cashfreeMode);
+      if (!result.paid) {
+        await updatePayment(payment._id, { status: "failed" });
+        throw new Error("The payment was not completed. Please try again.");
+      }
+      transactionId = result.transactionId;
+    } else {
+      transactionId = `sim_${randomUUID().slice(0, 12)}`;
+    }
+
+    await updatePayment(payment._id, { status: "success", transactionId });
+    await updateNotice(payment.noticeId, { status: "pending_review" });
+
+    // Best-effort translation after payment; never blocks the flow.
+    const notice = await findNotice(payment.noticeId);
+    if (notice) {
+      const t = await translateNoticeBody(notice.body);
+      await updateNotice(notice._id, {
+        translations: t.translations,
+        translationsError: t.error,
+      });
+    }
+
+    await logActivity(userId, "payment_success", `${payment.orderId} · ₹${payment.amount}`);
+    return { ok: true };
+  });
+
+export const myNotices = createServerFn({ method: "GET" }).handler(async () => {
+  const userId = await requireUserId();
+  const notices = await listNoticesByOwner(userId);
+  return notices.map((n) => toPublic(n, true));
+});
+
+export const myPayments = createServerFn({ method: "GET" }).handler(async () => {
+  const userId = await requireUserId();
+  const rows = await listPayments({ userId });
+  return rows.map((p) => ({
+    id: p._id,
+    noticeId: p.noticeId,
+    amount: p.amount,
+    status: p.status,
+    gateway: p.gateway,
+    orderId: p.orderId,
+    transactionId: p.transactionId,
+    createdAt: p.createdAt.toISOString(),
+  }));
+});
+
+export const createLinkedNotice = createServerFn({ method: "POST" })
+  .validator(
+    (d: unknown) =>
+      d as {
+        previousNoticeId: string;
+        kind: "Correction" | "Retraction";
+        title: string;
+        body: string;
+      },
+  )
+  .handler(async ({ data }) => {
+    const userId = await requireUserId();
+    const prev = await findNotice(data.previousNoticeId);
+    if (!prev || prev.ownerUserId !== userId) throw new Error("Original notice not found.");
+    if (prev.status !== "published") throw new Error("Only published notices can be corrected or retracted.");
+
+    const reference = referenceGenerate();
+    const notice = await insertNotice({
+      reference,
+      ownerUserId: userId,
+      category: prev.category,
+      subcategory: prev.subcategory ?? "",
+      title: data.title,
+      city: prev.city,
+      state: prev.state,
+      body: data.body,
+      objectionDays: prev.objectionDays,
+      publisherName: prev.publisherName,
+      publisherType: prev.publisherType,
+      registration: prev.registration,
+      contactEmail: prev.contactEmail,
+      phone: prev.phone,
+      publicAddress: prev.publicAddress,
+      imageUrl: null,
+      titleBackground: null,
+      status: "pending_payment",
+      source: "user",
+      kind: data.kind,
+      previousNoticeId: prev._id,
+      reason: null,
+      amount: NOTICE_FEE,
+    } as never);
+
+    await logActivity(userId, `${data.kind.toLowerCase()}_submitted`, `${reference} links ${prev.reference}`);
+    return { id: notice._id, reference };
+  });
+
+export const publisherProfile = createServerFn({ method: "GET" })
+  .validator((d: unknown) => d as { userId: string })
+  .handler(async ({ data }) => {
+    const viewerUserId = await currentSessionId("user");
+    const viewerAdminId = await currentSessionId("admin");
+    const isSelf = viewerUserId === data.userId;
+    const isAdmin = Boolean(viewerAdminId);
+    const anonymous = !viewerUserId && !isAdmin;
+
+    if (anonymous) {
+      const cached = await cacheGet<Awaited<ReturnType<typeof buildPublisherProfile>>>(
+        publisherCacheKey(data.userId),
+      );
+      if (cached) return cached;
+    }
+
+    const profile = await buildPublisherProfile(data.userId, isSelf, isAdmin);
+    if (anonymous && profile) {
+      await cacheSet(publisherCacheKey(data.userId), profile, DEFAULT_CACHE_TTL_SECONDS);
+    }
+    return profile;
+  });
+
+async function buildPublisherProfile(userId: string, isSelf: boolean, isAdmin: boolean) {
+  const notices = await listPublishedByOwner(userId);
+
+  // Privacy rule: a publisher with zero published notices does not exist publicly.
+  if (notices.length === 0 && !isSelf && !isAdmin) return null;
+
+  const store = await getStore();
+  const owner = await store.users.findOne({ _id: userId });
+  if (!owner) return null;
+
+  return {
+    userId: owner._id,
+    name: owner.name,
+    // Email is only exposed when the user has at least one published notice —
+    // they consented at submission time that their login email is the public contact.
+    email: notices.length > 0 ? owner.email : null,
+    publishedNotices: notices.map((n) => toPublic(n, isSelf || isAdmin)),
+    isSelf,
+  };
+}
+
+export const getNoticeByReference = createServerFn({ method: "GET" })
+  .validator((d: unknown) => d as { reference: string })
+  .handler(async ({ data }) => {
+    const viewerUserId = await currentSessionId("user");
+    const isAdmin = Boolean(await currentSessionId("admin"));
+    const anonymous = !viewerUserId && !isAdmin;
+    const key = noticeCacheKey(`ref:${data.reference}`);
+
+    if (anonymous) {
+      const cached = await cacheGet<NoticePublic>(key);
+      if (cached) return cached;
+    }
+
+    const n = await findNoticeByReference(data.reference);
+    if (!n) return null;
+    if (n.status !== "published" && n.ownerUserId !== viewerUserId && !isAdmin) return null;
+    const notice = toPublic(n, n.ownerUserId === viewerUserId || isAdmin);
+    if (anonymous && n.status === "published") {
+      await cacheSet(key, notice, DEFAULT_CACHE_TTL_SECONDS);
+    }
+    return notice;
+  });
+
+export const getNoticeById = createServerFn({ method: "GET" })
+  .validator((d: unknown) => d as { id: string })
+  .handler(async ({ data }) => {
+    const viewerUserId = await currentSessionId("user");
+    const isAdmin = Boolean(await currentSessionId("admin"));
+    const anonymous = !viewerUserId && !isAdmin;
+    const key = noticeCacheKey(`id:${data.id}`);
+
+    if (anonymous) {
+      const cached = await cacheGet<NoticePublic>(key);
+      if (cached) return cached;
+    }
+
+    const n = await findNotice(data.id);
+    if (!n) return null;
+    if (n.status !== "published" && n.ownerUserId !== viewerUserId && !isAdmin) return null;
+    const notice = toPublic(n, n.ownerUserId === viewerUserId || isAdmin);
+    if (anonymous && n.status === "published") {
+      await cacheSet(key, notice, DEFAULT_CACHE_TTL_SECONDS);
+    }
+    return notice;
+  });
+
+export const listPublicNotices = createServerFn({ method: "GET" })
+  .validator(
+    (d: unknown) =>
+      d as {
+        category?: string;
+        state?: string;
+        search?: string;
+        from?: string;
+        to?: string;
+      },
+  )
+  .handler(async ({ data }) => {
+    // Published notices as the public sees them, cached for an hour.
+    let rows = await cacheGetOrSet(PUBLIC_LIST_KEY, DEFAULT_CACHE_TTL_SECONDS, async () => {
+      const published = await listPublishedNotices();
+      return published.map((n) => toPublic(n, false));
+    });
+    if (data.category) rows = rows.filter((n) => n.category === data.category);
+    if (data.state) rows = rows.filter((n) => n.state === data.state);
+    if (data.search) {
+      const q = data.search.toLowerCase();
+      rows = rows.filter(
+        (n) =>
+          n.title.toLowerCase().includes(q) ||
+          n.body.toLowerCase().includes(q) ||
+          n.publisherName.toLowerCase().includes(q),
+      );
+    }
+    if (data.from) {
+      const from = new Date(data.from);
+      rows = rows.filter((n) => n.publishedAt && new Date(n.publishedAt) >= from);
+    }
+    if (data.to) {
+      const to = new Date(data.to);
+      to.setHours(23, 59, 59, 999);
+      rows = rows.filter((n) => n.publishedAt && new Date(n.publishedAt) <= to);
+    }
+    return rows;
+  });
+
+// ---------- Admin ----------
+
+export const adminQueue = createServerFn({ method: "GET" })
+  .validator((d: unknown) => d as { status?: string; search?: string })
+  .handler(async ({ data }) => {
+    await requireAdminId();
+    const status = data.status && data.status !== "all" ? (data.status as NoticeStatus) : undefined;
+    const search = data.search || undefined;
+    const filter: NoticeFilter = {};
+    if (status) filter.status = status;
+    if (search) filter.search = search;
+    const notices = await listNotices(filter);
+    return notices.map((n) => toPublic(n, true));
+  });
+
+export const adminDecide = createServerFn({ method: "POST" })
+  .validator(
+    (d: unknown) =>
+      d as {
+        noticeId: string;
+        decision: "approve" | "publish" | "revision" | "reject";
+        reason: string;
+      },
+  )
+  .handler(async ({ data }) => {
+    const adminId = await requireAdminId();
+    const notice = await findNotice(data.noticeId);
+    if (!notice) throw new Error("Notice not found.");
+
+    if (data.decision === "approve") {
+      if (notice.status !== "pending_review") {
+        throw new Error("Only notices awaiting review can be approved.");
+      }
+      await updateNotice(notice._id, { status: "approved", reason: null });
+      await logActivity(adminId, "notice_approved", `${notice.reference} approved`);
+      return { status: "approved" as const };
+    }
+
+    if (data.decision === "publish") {
+      if (notice.status !== "approved") {
+        throw new Error("Only approved notices can be added to the registry.");
+      }
+      const now = new Date();
+      await updateNotice(notice._id, {
+        status: "published",
+        publishedAt: now,
+        objectionEndDate: objectionEndDate(now, notice.objectionDays),
+        reason: null,
+      });
+      await logActivity(adminId, "notice_published", `${notice.reference} published`);
+      return { status: "published" as const };
+    }
+
+    if (!data.reason.trim()) {
+      throw new Error("A reason is required to request a revision or reject a notice.");
+    }
+    const status: NoticeStatus =
+      data.decision === "revision" ? "revision_requested" : "rejected";
+    await updateNotice(notice._id, { status, reason: data.reason.trim() });
+    await logActivity(adminId, `notice_${status}`, `${notice.reference} · ${data.reason.slice(0, 80)}`);
+    return { status };
+  });
+
+/** Publishes every approved notice in one go. */
+export const adminPublishAllApproved = createServerFn({ method: "POST" }).handler(async () => {
+  const adminId = await requireAdminId();
+  const approved = await listNotices({ status: "approved" });
+  if (approved.length === 0) return { published: 0 };
+
+  const now = new Date();
+  await updateNotices(
+    approved.map((notice) => ({
+      id: notice._id,
+      patch: {
+        status: "published" as const,
+        publishedAt: now,
+        objectionEndDate: objectionEndDate(now, notice.objectionDays),
+        reason: null,
+      },
+    })),
+  );
+  await logActivity(
+    adminId,
+    "notices_published",
+    `${approved.length} approved notice(s) added to the registry`,
+  );
+  return { published: approved.length };
+});
+
+export const adminDashboard = createServerFn({ method: "GET" }).handler(async () => {
+  await requireAdminId();
+  const store = await getStore();
+  const all = await store.notices.find({}).toArray();
+  const payments = await store.payments.find({}).toArray();
+  const activity = await listActivity(30);
+
+  const users = await store.users.find({}).toArray();
+  const byStatus: Record<string, number> = {};
+  for (const n of all) byStatus[n.status] = (byStatus[n.status] ?? 0) + 1;
+
+  const successful = payments.filter((p) => p.status === "success");
+  const revenue = successful.reduce((s, p) => s + p.amount, 0);
+  const successRate = payments.length ? Math.round((successful.length / payments.length) * 100) : 0;
+
+  const byCategory: Record<string, number> = {};
+  const byState: Record<string, number> = {};
+  const byKind: Record<string, number> = {};
+  const byPublisher: Record<string, number> = {};
+  for (const n of all) {
+    byCategory[n.category] = (byCategory[n.category] ?? 0) + 1;
+    byState[n.state] = (byState[n.state] ?? 0) + 1;
+    byKind[n.kind] = (byKind[n.kind] ?? 0) + 1;
+    byPublisher[n.publisherName] = (byPublisher[n.publisherName] ?? 0) + 1;
+  }
+
+  const now = Date.now();
+  const twelveWeeks: { weekStart: string; count: number }[] = [];
+  for (let i = 11; i >= 0; i--) {
+    const start = new Date(now - i * 7 * 24 * 60 * 60 * 1000);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const count = all.filter((n) => n.publishedAt && n.publishedAt >= start && n.publishedAt < end).length;
+    twelveWeeks.push({ weekStart: start.toISOString().slice(0, 10), count });
+  }
+
+  const publishedWithObjection = all.filter(
+    (n) => n.status === "published" && n.objectionEndDate,
+  );
+  const upcomingObjections = publishedWithObjection
+    .filter((n) => n.objectionEndDate! >= new Date())
+    .sort((a, b) => a.objectionEndDate!.getTime() - b.objectionEndDate!.getTime())
+    .slice(0, 8)
+    .map((n) => ({
+      id: n._id,
+      reference: n.reference,
+      ends: n.objectionEndDate!.toISOString(),
+    }));
+
+  const submittedToPublished = all
+    .filter((n) => n.publishedAt)
+    .map((n) => n.publishedAt!.getTime() - n.submittedAt.getTime());
+  const avgHours = submittedToPublished.length
+    ? Math.round(
+        submittedToPublished.reduce((s, ms) => s + ms, 0) /
+          submittedToPublished.length /
+          (1000 * 60 * 60),
+      )
+    : 0;
+
+  const topPublishers = Object.entries(byPublisher)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([name, count]) => ({ name, count }));
+
+  return {
+    totals: {
+      notices: all.length,
+      pendingReview: byStatus["pending_review"] ?? 0,
+      approved: byStatus["approved"] ?? 0,
+      pendingPayment: byStatus["pending_payment"] ?? 0,
+      published: byStatus["published"] ?? 0,
+      revisionRequested: byStatus["revision_requested"] ?? 0,
+      rejected: byStatus["rejected"] ?? 0,
+      users: users.length,
+    },
+    payments: {
+      revenue,
+      attempts: payments.length,
+      successful: successful.length,
+      failed: payments.filter((p) => p.status === "failed").length,
+      successRate,
+    },
+    byCategory,
+    byState,
+    byKind,
+    publicationTrend: twelveWeeks,
+    upcomingObjections,
+    avgSubmissionToPublicationHours: avgHours,
+    topPublishers,
+    activity: activity.map((a) => ({
+      id: a._id,
+      actor: a.actor,
+      action: a.action,
+      detail: a.detail,
+      at: a.at.toISOString(),
+    })),
+  };
+});
+
+export type AdminDashboardData = Awaited<ReturnType<typeof adminDashboard>>;
+export type AdminQueueData = Awaited<ReturnType<typeof adminQueue>>;
