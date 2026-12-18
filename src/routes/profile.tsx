@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/pagination";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -105,9 +106,12 @@ function ProfilePage() {
   const [ntPage, setNtPage] = useState(1);
   const [txStatus, setTxStatus] = useState("all");
   const [txSort, setTxSort] = useState("newest");
+  const [txQuery, setTxQuery] = useState("");
   const [ntStatus, setNtStatus] = useState("all");
   const [ntSort, setNtSort] = useState("newest");
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [ntQuery, setNtQuery] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<NoticePublic | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const autoVerified = useRef(false);
 
   // Returning from Cashfree checkout (?verify=<orderId>): confirm the payment
@@ -161,8 +165,18 @@ function ProfilePage() {
       .map((p) => [p.noticeId, p]),
   );
 
-  const paymentList = payments
+  // Only payments that were actually made or are being processed are listed.
+  const activePayments = payments.filter((p) => p.status !== "failed");
+
+  const txNeedle = txQuery.trim().toLowerCase();
+  const paymentList = activePayments
     .filter((p) => txStatus === "all" || p.status === txStatus)
+    .filter(
+      (p) =>
+        !txNeedle ||
+        p.orderId.toLowerCase().includes(txNeedle) ||
+        p.noticeId.toLowerCase().includes(txNeedle),
+    )
     .sort((a, b) =>
       txSort === "oldest"
         ? new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
@@ -174,8 +188,15 @@ function ProfilePage() {
   const txPageSafe = Math.min(txPage, txPageCount);
   const txRows = paymentList.slice((txPageSafe - 1) * TX_PER_PAGE, txPageSafe * TX_PER_PAGE);
 
+  const ntNeedle = ntQuery.trim().toLowerCase();
   const noticeList = notices
     .filter((n) => ntStatus === "all" || n.status === ntStatus)
+    .filter(
+      (n) =>
+        !ntNeedle ||
+        n.reference.toLowerCase().includes(ntNeedle) ||
+        n.title.toLowerCase().includes(ntNeedle),
+    )
     .sort((a, b) => {
       if (ntSort === "title-asc") return a.title.localeCompare(b.title);
       if (ntSort === "title-desc") return b.title.localeCompare(a.title);
@@ -189,28 +210,28 @@ function ProfilePage() {
   const ntPageSafe = Math.min(ntPage, ntPageCount);
   const ntRows = noticeList.slice((ntPageSafe - 1) * NT_PER_PAGE, ntPageSafe * NT_PER_PAGE);
 
-  async function removeNotice(noticeId: string) {
+  async function removeNotice() {
+    if (!deleteTarget) return;
+    setDeleteBusy(true);
     try {
-      await deleteNotice({ data: { noticeId } });
+      await deleteNotice({ data: { noticeId: deleteTarget.id } });
       toast.success("Notice deleted.");
       window.location.reload();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not delete the notice.");
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
-  function deleteControl(id: string) {
-    return confirmDelete === id ? (
-      <span className="inline-flex items-center gap-1">
-        <Button variant="destructive" size="sm" onClick={() => removeNotice(id)}>
-          Delete
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(null)}>
-          Cancel
-        </Button>
-      </span>
-    ) : (
-      <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(id)}>
+  function deleteButton(notice: NoticePublic, className = "") {
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className={`hover:border-destructive hover:bg-destructive hover:text-destructive-foreground ${className}`}
+        onClick={() => setDeleteTarget(notice)}
+      >
         Delete
       </Button>
     );
@@ -346,7 +367,7 @@ function ProfilePage() {
           search={{ tab: "transactions" }}
           className={tab === "transactions" ? "font-semibold text-primary" : ""}
         >
-          Transactions ({payments.length})
+          Transactions ({activePayments.length})
         </Link>
       </nav>
 
@@ -354,18 +375,26 @@ function ProfilePage() {
         <section className="mt-6">
           <h2 className="font-serif text-2xl font-semibold">Previous transactions</h2>
           <p className="mt-2 text-xs text-muted-foreground">
-            Every payment attempt is recorded. Cashfree test and live payments are labelled.
+            Payments you made or that are still processing. Cashfree test and live payments are
+            labelled.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
+            <Input
+              value={txQuery}
+              onChange={(e) => setTxQuery(e.target.value)}
+              placeholder="Search order or notice ID"
+              aria-label="Search transactions"
+              className="w-full sm:w-64"
+            />
             <Select value={txStatus} onValueChange={setTxStatus}>
               <SelectTrigger className="w-44" aria-label="Filter transactions by status">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="success">Success</SelectItem>
-                <SelectItem value="failed">Failed</SelectItem>
+                <SelectItem value="pending">Processing</SelectItem>
+                <SelectItem value="success">Paid</SelectItem>
+                <SelectItem value="refunded">Refunded</SelectItem>
               </SelectContent>
             </Select>
             <Select value={txSort} onValueChange={setTxSort}>
@@ -459,6 +488,13 @@ function ProfilePage() {
             a linked correction or retraction.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
+            <Input
+              value={ntQuery}
+              onChange={(e) => setNtQuery(e.target.value)}
+              placeholder="Search reference or title"
+              aria-label="Search notices"
+              className="w-full sm:w-64"
+            />
             <Select value={ntStatus} onValueChange={setNtStatus}>
               <SelectTrigger className="w-44" aria-label="Filter notices by status">
                 <SelectValue />
@@ -623,29 +659,29 @@ function ProfilePage() {
                           )}
                           {n.status === "draft" && (
                             <div className="flex flex-col items-end gap-1">
-                              <Button asChild variant="outline" size="sm">
+                              <Button asChild variant="outline" size="sm" className="hover:bg-accent">
                                 <Link to="/post-a-notice" search={{ draft: n.id }}>
                                   Edit draft
                                 </Link>
                               </Button>
-                              {deleteControl(n.id)}
+                              {deleteButton(n)}
                             </div>
                           )}
                           {n.status === "revision_requested" && (
-                            <Button asChild variant="outline" size="sm">
+                            <Button asChild variant="outline" size="sm" className="hover:bg-accent">
                               <Link to="/post-a-notice" search={{ draft: n.id }}>
                                 Edit &amp; resubmit
                               </Link>
                             </Button>
                           )}
                           {n.status === "pending_payment" && (
-                            <div className="mt-1 flex flex-col items-end gap-1">
-                              <Button asChild variant="ghost" size="sm">
+                            <div className="flex flex-col items-end gap-1">
+                              <Button asChild variant="outline" size="sm" className="hover:bg-accent">
                                 <Link to="/post-a-notice" search={{ draft: n.id }}>
                                   Edit
                                 </Link>
                               </Button>
-                              {deleteControl(n.id)}
+                              {deleteButton(n)}
                             </div>
                           )}
                         </td>
@@ -742,12 +778,12 @@ function ProfilePage() {
                 {n.reason && <p className="mt-3 text-sm">Review feedback: {n.reason}</p>}
                 {n.status === "draft" && (
                   <div className="mt-4 flex flex-wrap items-center gap-2">
-                    <Button asChild variant="outline" size="sm">
+                    <Button asChild variant="outline" size="sm" className="hover:bg-accent">
                       <Link to="/post-a-notice" search={{ draft: n.id }}>
                         Edit draft
                       </Link>
                     </Button>
-                    {deleteControl(n.id)}
+                    {deleteButton(n)}
                   </div>
                 )}
                 {n.status === "revision_requested" && (
@@ -801,12 +837,12 @@ function ProfilePage() {
                       </div>
                     )}
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button asChild variant="outline" size="sm">
+                      <Button asChild variant="outline" size="sm" className="hover:bg-accent">
                         <Link to="/post-a-notice" search={{ draft: n.id }}>
                           Edit notice
                         </Link>
                       </Button>
-                      {deleteControl(n.id)}
+                      {deleteButton(n)}
                     </div>
                   </div>
                 )}
@@ -913,6 +949,30 @@ function ProfilePage() {
               </Button>
             </form>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>Delete this notice?</DialogTitle>
+          <DialogDescription>
+            {deleteTarget
+              ? `“${deleteTarget.title}” (${deleteTarget.reference}) and any payment attempts for it will be permanently removed. This cannot be undone.`
+              : ""}
+          </DialogDescription>
+          <div className="mt-6 flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" disabled={deleteBusy} onClick={removeNotice}>
+              {deleteBusy ? "Deleting…" : "Delete"}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </ManagementLayout>
