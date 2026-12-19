@@ -3,6 +3,7 @@ import { FilePlus2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useSessionUser } from "@/hooks/use-session";
+import { SocialLinks } from "./SocialLinks";
 import { Wordmark } from "./Seal";
 
 export function PortalHeader({
@@ -73,6 +74,7 @@ export function PortalFooter() {
           >
             hello@legalnoticeboard.com
           </a>
+          <SocialLinks className="mt-3" />
         </div>
       </div>
       <div className="border-t border-border">

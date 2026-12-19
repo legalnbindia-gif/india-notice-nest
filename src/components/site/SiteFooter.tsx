@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { NOTICE_PRICE_INR } from "@/lib/registry-demo";
 import { NOTICE_IMAGE_FEE } from "@/lib/util";
 import { useSessionUser } from "@/hooks/use-session";
+import { SocialLinks } from "./SocialLinks";
 
 export function SiteFooter() {
   return (
@@ -44,6 +45,7 @@ export function SiteFooter() {
           <a href="mailto:hello@legalnoticeboard.com" className="hover:underline">
             hello@legalnoticeboard.com
           </a>
+          <SocialLinks className="mt-2" />
         </div>
       </div>
       <p className="border-t border-border px-4 py-4 text-center text-xs text-muted-foreground">
