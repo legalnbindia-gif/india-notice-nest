@@ -1,5 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useState } from "react";
+import { Printer, Share2 } from "lucide-react";
+import { toast } from "sonner";
 import { ManagementLayout } from "@/components/site/ManagementLayout";
 import { getNoticeById, publisherProfile, type NoticePublic } from "@/lib/api/noticesFns";
 import { getCurrentUser } from "@/lib/api/authFns";
@@ -56,6 +58,35 @@ function FilingPage() {
         </h1>
 
         <StatusPanel notice={notice} />
+
+        <div className="no-print mt-4 flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => window.print()}>
+            <Printer className="h-4 w-4" /> Print
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              const url = window.location.href;
+              if (typeof navigator.share === "function") {
+                try {
+                  await navigator.share({ title: shownTitle, url });
+                  return;
+                } catch {
+                  return; // The user cancelled the share sheet.
+                }
+              }
+              try {
+                await navigator.clipboard.writeText(url);
+                toast.success("Link copied to clipboard");
+              } catch {
+                toast.error("Couldn't copy the link");
+              }
+            }}
+          >
+            <Share2 className="h-4 w-4" /> Share
+          </Button>
+        </div>
 
         <div className="mt-6 flex flex-wrap gap-2 border-y border-border py-3 text-xs">
           {(["en", ...TRANSLATION_LANGUAGES.filter((l) => l !== "en")] as TranslationLanguage[]).map(
