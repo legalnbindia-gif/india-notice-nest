@@ -70,19 +70,20 @@ function FilingPage() {
             size="sm"
             onClick={async () => {
               const url = window.location.href;
-              if (typeof navigator.share === "function") {
-                try {
-                  await navigator.share({ title: shownTitle, url });
-                  return;
-                } catch {
-                  return; // The user cancelled the share sheet.
-                }
-              }
+              // Always copy the link and tell the user, then offer the native
+              // share sheet too when the browser has one.
               try {
                 await navigator.clipboard.writeText(url);
                 toast.success("Link copied to clipboard");
               } catch {
                 toast.error("Couldn't copy the link");
+              }
+              if (typeof navigator.share === "function") {
+                try {
+                  await navigator.share({ title: shownTitle, url });
+                } catch {
+                  /* The user cancelled the share sheet. */
+                }
               }
             }}
           >

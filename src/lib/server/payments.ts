@@ -98,8 +98,8 @@ export async function verifyCashfreePayment(payment: PaymentDoc): Promise<{ ok: 
     if (result.found) await failPayment(payment);
     throw new Error(
       result.found
-        ? "Cashfree has not received a payment for this notice. If money was deducted, it is usually reversed automatically. If you believe you paid, email hello@legalnoticeboard.com with your notice reference."
-        : "Cashfree has no record of this payment yet. If you just paid, wait a minute and try again. If money was deducted and it still doesn't show, email hello@legalnoticeboard.com with your notice reference.",
+        ? "Cashfree has not received a payment for this notice. If money was deducted, it is usually reversed automatically. If you believe you paid, email contact@raghavy.com with your notice reference."
+        : "Cashfree has no record of this payment yet. If you just paid, wait a minute and try again. If money was deducted and it still doesn't show, email contact@raghavy.com with your notice reference.",
     );
   }
   await markPaymentPaid(payment, result.transactionId, payment.userId);

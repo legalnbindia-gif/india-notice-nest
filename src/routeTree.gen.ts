@@ -24,6 +24,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminActivityRouteImport } from './routes/admin_.activity'
 import { Route as AdminApprovalsRouteImport } from './routes/admin_.approvals'
 import { Route as AdminApprovedRouteImport } from './routes/admin_.approved'
+import { Route as AdminInsightsRouteImport } from './routes/admin_.insights'
 import { Route as AdminLoginRouteImport } from './routes/admin_.login'
 import { Route as AdminTransactionsRouteImport } from './routes/admin_.transactions'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
@@ -113,6 +114,11 @@ const AdminApprovedRoute = AdminApprovedRouteImport.update({
   path: '/admin/approved',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminInsightsRoute = AdminInsightsRouteImport.update({
+  id: '/admin_/insights',
+  path: '/admin/insights',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminLoginRoute = AdminLoginRouteImport.update({
   id: '/admin_/login',
   path: '/admin/login',
@@ -195,6 +201,7 @@ export interface FileRoutesByFullPath {
   '/admin/activity': typeof AdminActivityRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/approved': typeof AdminApprovedRoute
+  '/admin/insights': typeof AdminInsightsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -225,6 +232,7 @@ export interface FileRoutesByTo {
   '/admin/activity': typeof AdminActivityRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/approved': typeof AdminApprovedRoute
+  '/admin/insights': typeof AdminInsightsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -256,6 +264,7 @@ export interface FileRoutesById {
   '/admin_/activity': typeof AdminActivityRoute
   '/admin_/approvals': typeof AdminApprovalsRoute
   '/admin_/approved': typeof AdminApprovedRoute
+  '/admin_/insights': typeof AdminInsightsRoute
   '/admin_/login': typeof AdminLoginRoute
   '/admin_/transactions': typeof AdminTransactionsRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -288,6 +297,7 @@ export interface FileRouteTypes {
     | '/admin/activity'
     | '/admin/approvals'
     | '/admin/approved'
+    | '/admin/insights'
     | '/admin/login'
     | '/admin/transactions'
     | '/blog/$slug'
@@ -318,6 +328,7 @@ export interface FileRouteTypes {
     | '/admin/activity'
     | '/admin/approvals'
     | '/admin/approved'
+    | '/admin/insights'
     | '/admin/login'
     | '/admin/transactions'
     | '/blog/$slug'
@@ -348,6 +359,7 @@ export interface FileRouteTypes {
     | '/admin_/activity'
     | '/admin_/approvals'
     | '/admin_/approved'
+    | '/admin_/insights'
     | '/admin_/login'
     | '/admin_/transactions'
     | '/blog/$slug'
@@ -379,6 +391,7 @@ export interface RootRouteChildren {
   AdminActivityRoute: typeof AdminActivityRoute
   AdminApprovalsRoute: typeof AdminApprovalsRoute
   AdminApprovedRoute: typeof AdminApprovedRoute
+  AdminInsightsRoute: typeof AdminInsightsRoute
   AdminLoginRoute: typeof AdminLoginRoute
   AdminTransactionsRoute: typeof AdminTransactionsRoute
   BlogSlugRoute: typeof BlogSlugRoute
@@ -501,6 +514,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminApprovedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin_/insights': {
+      id: '/admin_/insights'
+      path: '/admin/insights'
+      fullPath: '/admin/insights'
+      preLoaderRoute: typeof AdminInsightsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin_/login': {
       id: '/admin_/login'
       path: '/admin/login'
@@ -611,6 +631,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminActivityRoute: AdminActivityRoute,
   AdminApprovalsRoute: AdminApprovalsRoute,
   AdminApprovedRoute: AdminApprovedRoute,
+  AdminInsightsRoute: AdminInsightsRoute,
   AdminLoginRoute: AdminLoginRoute,
   AdminTransactionsRoute: AdminTransactionsRoute,
   BlogSlugRoute: BlogSlugRoute,

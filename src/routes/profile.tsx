@@ -835,7 +835,7 @@ function ProfilePage() {
                           I have paid — verify payment
                         </Button>
                         <p className="text-xs text-muted-foreground">
-                          Paid but not showing? Email hello@legalnoticeboard.com with your
+                          Paid but not showing? Email contact@raghavy.com with your
                           reference {n.reference}.
                         </p>
                       </div>

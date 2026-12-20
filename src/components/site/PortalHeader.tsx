@@ -69,10 +69,10 @@ export function PortalFooter() {
         <div className="text-sm">
           <p className="smallcaps text-muted-foreground">Contact</p>
           <a
-            href="mailto:hello@legalnoticeboard.com"
+            href="mailto:contact@raghavy.com"
             className="mt-2 block text-foreground underline-offset-4 hover:underline"
           >
-            hello@legalnoticeboard.com
+            contact@raghavy.com
           </a>
           <SocialLinks className="mt-3" />
         </div>

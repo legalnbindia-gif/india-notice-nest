@@ -22,13 +22,14 @@ import {
   ACTIVITY_LIMIT,
   type NoticeFilter,
 } from "../server/store";
-import { liveNoticeAmount, normalizeAddress, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate } from "../util";
+import { liveNoticeAmount, normalizeAddress, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate, istDateKey } from "../util";
 import { cashfreeConfigured, createCashfreeOrder, type CashfreeMode } from "../server/cashfree";
 import type { NoticeDoc, NoticeStatus } from "../server/dbTypes";
 import { cacheGet, cacheGetOrSet, cacheSet, DEFAULT_CACHE_TTL_SECONDS } from "../server/cache";
 import { markPaymentPaid, refundPayment, verifyCashfreePayment } from "../server/payments";
 import { translateNoticeBody } from "../server/translate";
 import { acquireLock, releaseLock } from "../server/lock";
+import { readVisitStats } from "../server/visits";
 
 export type SubmitNoticeInput = {
   category: string;
@@ -956,6 +957,55 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
 });
 
 const ACTIVITY_PAGE_SIZE = 20;
+
+/** Traffic, account and notice statistics, loaded only when an admin opens the tab. */
+export const adminInsights = createServerFn({ method: "GET" }).handler(async () => {
+  await requireAdminId();
+  const store = await getStore();
+  const [users, notices, visits] = await Promise.all([
+    store.users.find({}).toArray(),
+    store.notices.find({}).toArray(),
+    readVisitStats(30),
+  ]);
+
+  const now = Date.now();
+  const DAY = 86_400_000;
+  const within = (date: Date | null | undefined, days: number) =>
+    Boolean(date && now - date.getTime() <= days * DAY);
+
+  const byStatus: Record<string, number> = {};
+  for (const n of notices) byStatus[n.status] = (byStatus[n.status] ?? 0) + 1;
+
+  const perDay = (dates: Array<Date | null>) => {
+    const days: string[] = [];
+    for (let i = 13; i >= 0; i--) days.push(istDateKey(new Date(now - i * DAY)));
+    const counts = new Map(days.map((day) => [day, 0]));
+    for (const date of dates) {
+      if (!date) continue;
+      const key = istDateKey(date);
+      if (counts.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return days.map((day) => ({ day, count: counts.get(day) ?? 0 }));
+  };
+
+  return {
+    visitors: visits,
+    users: {
+      total: users.length,
+      last7: users.filter((u) => within(u.createdAt, 7)).length,
+      last30: users.filter((u) => within(u.createdAt, 30)).length,
+      daily: perDay(users.map((u) => u.createdAt)),
+    },
+    notices: {
+      total: notices.length,
+      last7: notices.filter((n) => within(n.submittedAt, 7)).length,
+      last30: notices.filter((n) => within(n.submittedAt, 30)).length,
+      published: byStatus["published"] ?? 0,
+      awaitingReview: byStatus["pending_review"] ?? 0,
+      daily: perDay(notices.map((n) => n.submittedAt)),
+    },
+  };
+});
 
 /** Transaction history, paginated and only loaded when an admin opens it. */
 export const adminTransactions = createServerFn({ method: "GET" })

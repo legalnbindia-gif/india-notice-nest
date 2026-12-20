@@ -45,8 +45,8 @@ export function SiteFooter() {
           <Link to="/privacy" className="hover:underline">
             Privacy Policy
           </Link>
-          <a href="mailto:hello@legalnoticeboard.com" className="hover:underline">
-            hello@legalnoticeboard.com
+          <a href="mailto:contact@raghavy.com" className="hover:underline">
+            contact@raghavy.com
           </a>
           <SocialLinks className="mt-2" />
         </div>
