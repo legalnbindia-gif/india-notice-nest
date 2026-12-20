@@ -6,7 +6,7 @@ import { SocialLinks } from "./SocialLinks";
 
 export function SiteFooter() {
   return (
-    <footer className="mt-12 border-t-4 border-double border-foreground bg-secondary/40">
+    <footer className="no-print mt-12 border-t-4 border-double border-foreground bg-secondary/40">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-3">
         <div>
           <p className="font-serif text-xl font-bold uppercase">Legal Notice Board</p>
@@ -68,7 +68,7 @@ export function SiteMasthead({
 }) {
   const user = useSessionUser();
   return (
-    <header className="mx-auto max-w-7xl px-4 pt-4">
+    <header className="no-print mx-auto max-w-7xl px-4 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-foreground/20 pb-2 text-xs">
         <Link to="/" className="font-serif text-xl font-bold uppercase sm:text-2xl">
           Legal Notice Board

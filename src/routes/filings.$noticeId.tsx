@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Printer, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { ManagementLayout } from "@/components/site/ManagementLayout";
@@ -29,6 +29,8 @@ export const Route = createFileRoute("/filings/$noticeId")({
 function FilingPage() {
   const { notice } = Route.useLoaderData() as { notice: NoticePublic };
   const [lang, setLang] = useState<TranslationLanguage>("en");
+  const [printedAt, setPrintedAt] = useState<string | null>(null);
+  useEffect(() => setPrintedAt(formatIstDateTime(new Date())), []);
   const originalLanguage = notice.sourceLanguage || "en";
   const shownText =
     lang === originalLanguage
@@ -88,7 +90,7 @@ function FilingPage() {
           </Button>
         </div>
 
-        <div className="mt-6 flex flex-wrap gap-2 border-y border-border py-3 text-xs">
+        <div className="no-print mt-6 flex flex-wrap gap-2 border-y border-border py-3 text-xs">
           {(["en", ...TRANSLATION_LANGUAGES.filter((l) => l !== "en")] as TranslationLanguage[]).map(
             (l) => {
               const available =
@@ -184,6 +186,11 @@ function FilingPage() {
             notices.
           </p>
         )}
+
+        <p className="mt-8 hidden border-t border-border pt-3 text-xs text-muted-foreground print:block">
+          {notice.reference}
+          {printedAt && ` · printed from legalnoticeboard.com on ${printedAt} IST`}
+        </p>
       </article>
     </ManagementLayout>
   );

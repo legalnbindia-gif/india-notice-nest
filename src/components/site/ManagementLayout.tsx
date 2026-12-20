@@ -20,7 +20,7 @@ export function ManagementLayout({
       <div className="mx-auto max-w-7xl px-4">
         <nav
           aria-label="Management preview"
-          className="flex flex-wrap gap-5 border-b border-border py-4 text-sm"
+          className="no-print flex flex-wrap gap-5 border-b border-border py-4 text-sm"
         >
           {admin ? (
             <>
