@@ -54,6 +54,30 @@ const visitMiddleware = createMiddleware().server(async ({ next, request }) => {
   return response;
 });
 
+// Lets the CDN (Vercel) cache public pages for signed-out visitors.
+// Responses that carry a session cookie are never marked cacheable.
+const cacheHeadersMiddleware = createMiddleware().server(async ({ next, request }) => {
+  const result = await next();
+  const response = result instanceof Response ? result : result.response;
+  if (!(response instanceof Response)) return result;
+  if (request.method !== "GET" || response.status !== 200) return result;
+
+  const url = new URL(request.url);
+  const publicPage =
+    url.pathname === "/" ||
+    url.pathname === "/filings" ||
+    url.pathname === "/filings/" ||
+    /^\/filings\/[^/]+$/.test(url.pathname) ||
+    url.pathname.startsWith("/blog");
+  const hasSession = (request.headers.get("cookie") ?? "").includes("lnb_");
+  if (!publicPage || hasSession || response.headers.has("cache-control")) return result;
+
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+  const cached = new Response(response.body, { status: response.status, headers });
+  return result instanceof Response ? cached : { ...result, response: cached };
+});
+
 // requestMiddleware runs on every request; functionMiddleware only on server functions, where
 // client sendContext is unvalidated input. Append to these arrays, never replace them.
 // Enabling Lovable Cloud adds functionMiddleware: [attachSupabaseAuth], the bearer token that
@@ -61,5 +85,11 @@ const visitMiddleware = createMiddleware().server(async ({ next, request }) => {
 // user-managed Supabase project is connected, no middleware here sets Authorization, and the
 // project did not intentionally replace it.
 export const startInstance = createStart(() => ({
-  requestMiddleware: [maintenanceMiddleware, errorMiddleware, csrfMiddleware, visitMiddleware],
+  requestMiddleware: [
+    maintenanceMiddleware,
+    errorMiddleware,
+    csrfMiddleware,
+    cacheHeadersMiddleware,
+    visitMiddleware,
+  ],
 }));

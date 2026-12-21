@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_FILE = path.join(ROOT, "real_data", "ht_delhi_legal_notices.json");
-const LANGUAGES = ["en", "hi", "gu", "kn"];
+const LANGUAGES = ["en", "hi", "mr", "ur", "te", "gu", "bn", "kn", "pa", "ta"];
 const CHUNK_LIMIT = 1400;
 const REQUEST_GAP_MS = 300;
 

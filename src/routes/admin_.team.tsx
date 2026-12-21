@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { getCurrentAdmin } from "@/lib/api/authFns";
 import {
   adminCreateBaseAdmin,
+  adminLogoutAdminSessions,
   adminSetBaseAdminStatus,
   adminTeam,
 } from "@/lib/api/noticesFns";
@@ -135,6 +136,25 @@ function TeamPage() {
                           Pause
                         </Button>
                       )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busyId === a.id}
+                        onClick={async () => {
+                          if (!window.confirm(`Log ${a.username} out of every device?`)) return;
+                          setBusyId(a.id);
+                          try {
+                            await adminLogoutAdminSessions({ data: { adminId: a.id } });
+                            toast.success("All sessions ended.");
+                          } catch (e) {
+                            toast.error(e instanceof Error ? e.message : "Could not end sessions.");
+                          } finally {
+                            setBusyId(null);
+                          }
+                        }}
+                      >
+                        Log out all sessions
+                      </Button>
                       {a.status !== "revoked" && (
                         <Button
                           size="sm"

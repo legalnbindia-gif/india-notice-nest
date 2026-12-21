@@ -16,8 +16,21 @@ function matchesValue(value: unknown, condition: unknown): boolean {
     if ("$nin" in c) return !((c["$nin"] as unknown[]) ?? []).includes(value);
     if ("$lt" in c) return (value as number) < (c["$lt"] as number);
     if ("$gt" in c) return (value as number) > (c["$gt"] as number);
+    if ("$regex" in c) {
+      const re = new RegExp(String(c["$regex"]), String(c["$options"] ?? ""));
+      return re.test(String(value ?? ""));
+    }
   }
   return value === condition;
+}
+
+function matchesQuery(doc: Record<string, unknown>, query: Record<string, unknown>): boolean {
+  return Object.entries(query).every(([key, value]) => {
+    if (key === "$or" && Array.isArray(value)) {
+      return value.some((sub) => matchesQuery(doc, sub as Record<string, unknown>));
+    }
+    return matchesValue(doc[key], value);
+  });
 }
 
 /** Minimal Mongo-like collection over an array, used until MONGODB_URI is set. */
@@ -75,28 +88,31 @@ export class MemoryCollection<T extends AnyDoc> {
     ).length;
   }
   find(query: Record<string, unknown> = {}): FindBuilder<T> {
-    const matches = this.docs.filter((d) =>
-      Object.entries(query).every(([k, v]) => matchesValue(d[k], v)),
-    );
-    const sortArr = (key: string, dir: 1 | -1) =>
-      [...matches].sort((a, b) =>
-        dir === 1
-          ? (a[key] as number) - (b[key] as number)
-          : (b[key] as number) - (a[key] as number),
-      );
-    return {
-      sort: (key: string, dir: 1 | -1 = 1) => ({
-        toArray: async () => sortArr(key, dir),
-        limit: (n: number) => ({ toArray: async () => sortArr(key, dir).slice(0, n) }),
-      }),
-      limit: (n: number) => ({
-        sort: (key: string, dir: 1 | -1 = 1) => ({
-          toArray: async () => sortArr(key, dir).slice(0, n),
-        }),
-        toArray: async () => matches.slice(0, n),
-      }),
-      toArray: async () => matches,
+    const matches = this.docs.filter((d) => matchesQuery(d, query));
+    let sorted = matches;
+    let offset = 0;
+    let cap = Number.POSITIVE_INFINITY;
+    const builder: FindBuilder<T> = {
+      sort: (key: string, dir: 1 | -1 = 1) => {
+        sorted = [...sorted].sort((a, b) => {
+          const left = a[key];
+          const right = b[key];
+          if (left === right) return 0;
+          return ((left as number) < (right as number) ? -1 : 1) * dir;
+        });
+        return builder;
+      },
+      skip: (n: number) => {
+        offset = Math.max(0, n);
+        return builder;
+      },
+      limit: (n: number) => {
+        cap = Math.max(0, n);
+        return builder;
+      },
+      toArray: async () => sorted.slice(offset, offset + cap),
     };
+    return builder;
   }
 }
 
@@ -125,6 +141,22 @@ async function mongoCollections(): Promise<Collections> {
     .collection("sessions")
     .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
     .catch(() => undefined);
+  // Query-shaped indexes; best effort so a cold start never fails on them.
+  await Promise.allSettled([
+    db.collection("notices").createIndex({ status: 1, publishedAt: -1 }),
+    db.collection("notices").createIndex({ reference: 1 }),
+    db.collection("notices").createIndex({ ownerUserId: 1, submittedAt: -1 }),
+    db.collection("notices").createIndex({ status: 1, submittedAt: -1 }),
+    db.collection("notices").createIndex({ reviewedById: 1 }),
+    db.collection("users").createIndex({ email: 1 }, { unique: true }),
+    db.collection("admins").createIndex({ email: 1 }),
+    db.collection("admins").createIndex({ username: 1 }, { sparse: true }),
+    db.collection("payments").createIndex({ orderId: 1 }),
+    db.collection("payments").createIndex({ noticeId: 1, status: 1 }),
+    db.collection("payments").createIndex({ userId: 1, createdAt: -1 }),
+    db.collection("sessions").createIndex({ subjectId: 1 }),
+    db.collection("activity").createIndex({ at: -1 }),
+  ]);
   return {
     users: db.collection<UserDoc>("users") as unknown as UserCollection,
     admins: db.collection<AdminDoc>("admins") as unknown as AdminCollection,

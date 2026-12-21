@@ -123,8 +123,9 @@ export type Collections = {
 };
 
 export interface FindBuilder<T> {
-  sort(key: string, dir?: 1 | -1): { toArray(): Promise<T[]>; limit(n: number): { toArray(): Promise<T[]> } };
-  limit(n: number): { sort(key: string, dir?: 1 | -1): { toArray(): Promise<T[]> } };
+  sort(key: string, dir?: 1 | -1): FindBuilder<T>;
+  limit(n: number): FindBuilder<T>;
+  skip(n: number): FindBuilder<T>;
   toArray(): Promise<T[]>;
 }
 
@@ -156,6 +157,7 @@ export type NoticeCollection = {
   insertOne(doc: NoticeDoc): Promise<unknown>;
   updateOne(q: Record<string, unknown>, patch: { $set: Partial<NoticeDoc> }): Promise<unknown>;
   deleteOne(q: Record<string, unknown>): Promise<unknown>;
+  countDocuments(q?: Record<string, unknown>): Promise<number>;
 };
 
 export type PaymentCollection = {

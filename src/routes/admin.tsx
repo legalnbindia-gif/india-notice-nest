@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { ManagementLayout, ManagementStats } from "@/components/site/ManagementLayout";
 import { Button } from "@/components/ui/button";
 import { formatIstLong, timeAgo } from "@/lib/util";
-import { getCurrentAdmin, adminLogout } from "@/lib/api/authFns";
+import { getCurrentAdmin, adminLogout, adminSessionState } from "@/lib/api/authFns";
 import {
   adminDashboard as adminDashboardFn,
   adminMaintenanceStatus,
@@ -18,7 +18,8 @@ export const Route = createFileRoute("/admin")({
     const admin = await getCurrentAdmin();
     const data = admin ? await adminDashboardFn() : null;
     const maintenance = admin ? await adminMaintenanceStatus() : null;
-    return { admin, data, maintenance };
+    const sessionState = admin ? "active" : (await adminSessionState()).state;
+    return { admin, data, maintenance, sessionState };
   },
   head: () => ({ meta: [{ title: "Admin dashboard — Legal Notice Board" }, { name: "robots", content: "noindex" }] }),
   component: AdminDashboard,
@@ -46,12 +47,24 @@ function MaintenanceToggle({ enabled }: { enabled: boolean }) {
 }
 
 function AdminDashboard() {
-  const { admin, data, maintenance } = Route.useLoaderData();
+  const { admin, data, maintenance, sessionState } = Route.useLoaderData();
 
   if (!admin) {
     return (
       <ManagementLayout showFooter={false} showPublicNav={false}>
         <h1 className="font-serif text-4xl font-semibold">Administration console</h1>
+        {sessionState === "paused" && (
+          <p className="mt-4 border border-destructive/30 bg-destructive/5 p-3 text-sm">
+            Your admin access has been paused by the registry administrator. Please contact them if
+            you think this is a mistake.
+          </p>
+        )}
+        {sessionState === "revoked" && (
+          <p className="mt-4 border border-destructive/30 bg-destructive/5 p-3 text-sm">
+            Your admin access has been revoked by the registry administrator. Please contact them if
+            you think this is a mistake.
+          </p>
+        )}
         <p className="mt-4 text-sm text-muted-foreground">
           Administrator access is separate from a public account.
         </p>

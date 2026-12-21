@@ -9,6 +9,7 @@ export const LANGUAGE_OPTIONS = {
   bn: "বাংলা",
   kn: "ಕನ್ನಡ",
   pa: "ਪੰਜਾਬੀ",
+  ta: "தமிழ்",
 } as const;
 export type NoticeLanguage = keyof typeof LANGUAGE_OPTIONS;
 export type TextLanguage = Exclude<NoticeLanguage, "original">;

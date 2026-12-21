@@ -1,4 +1,4 @@
-import type { ActivityDoc, AdminDoc, NoticeDoc, NoticeStatus, PaymentDoc, SessionDoc, SettingsDoc, UserDoc } from "./dbTypes";
+import type { ActivityDoc, AdminDoc, FindBuilder, NoticeDoc, NoticeStatus, PaymentDoc, SessionDoc, SettingsDoc, UserDoc } from "./dbTypes";
 import { getCollections } from "./db";
 import { newId, referenceGenerate } from "../util";
 import { cacheDeleteByPrefix } from "./cache";
@@ -27,38 +27,27 @@ export type Store = {
   };
   admins: {
     findOne(q: Record<string, unknown>): Promise<AdminDoc | null>;
-    find(q?: Record<string, unknown>): { toArray(): Promise<AdminDoc[]> };
+    find(q?: Record<string, unknown>): FindBuilder<AdminDoc>;
     insertOne(doc: AdminDoc): Promise<unknown>;
     updateOne(q: Record<string, unknown>, patch: { $set: Partial<AdminDoc> }): Promise<unknown>;
   };
   notices: {
     findOne(q: Record<string, unknown>): Promise<NoticeDoc | null>;
-    find(q?: Record<string, unknown>): {
-      sort(key: string, dir?: 1 | -1): {
-        toArray(): Promise<NoticeDoc[]>;
-        limit(n: number): { toArray(): Promise<NoticeDoc[]> };
-      };
-      toArray(): Promise<NoticeDoc[]>;
-    };
+    find(q?: Record<string, unknown>): FindBuilder<NoticeDoc>;
     insertOne(doc: NoticeDoc): Promise<unknown>;
     updateOne(q: Record<string, unknown>, patch: { $set: Partial<NoticeDoc> }): Promise<unknown>;
     deleteOne(q: Record<string, unknown>): Promise<unknown>;
+    countDocuments(q?: Record<string, unknown>): Promise<number>;
   };
   payments: {
     findOne(q: Record<string, unknown>): Promise<PaymentDoc | null>;
-    find(q?: Record<string, unknown>): {
-      sort(key: string, dir?: 1 | -1): { toArray(): Promise<PaymentDoc[]> };
-      toArray(): Promise<PaymentDoc[]>;
-    };
+    find(q?: Record<string, unknown>): FindBuilder<PaymentDoc>;
     insertOne(doc: PaymentDoc): Promise<unknown>;
     updateOne(q: Record<string, unknown>, patch: { $set: Partial<PaymentDoc> }): Promise<unknown>;
     deleteMany(q: Record<string, unknown>): Promise<unknown>;
   };
   activity: {
-    find(q?: Record<string, unknown>): {
-      sort(key: string, dir?: 1 | -1): { limit(n: number): { toArray(): Promise<ActivityDoc[]> }; toArray(): Promise<ActivityDoc[]> };
-      toArray(): Promise<ActivityDoc[]>;
-    };
+    find(q?: Record<string, unknown>): FindBuilder<ActivityDoc>;
     insertOne(doc: ActivityDoc): Promise<unknown>;
     deleteMany(q: Record<string, unknown>): Promise<unknown>;
     countDocuments(q?: Record<string, unknown>): Promise<number>;

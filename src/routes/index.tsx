@@ -7,12 +7,16 @@ const TITLE = "Legal Notice Board — Public notices across India";
 const DESCRIPTION =
   "A permanent, searchable online home for legal public notices across India.";
 
+// Only the first page is rendered up front; older notices are fetched on demand.
+const INITIAL_NOTICES = 70;
+const MORE_NOTICES = 24;
+
 export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
   validateSearch: parseRegistrySearch,
   loader: async () => {
-    const notices = await listPublicNotices({ data: {} });
-    return { notices, total: notices.length };
+    const { rows, total } = await listPublicNotices({ data: { limit: INITIAL_NOTICES } });
+    return { notices: rows, total };
   },
   head: () => ({
     meta: [
@@ -37,6 +41,10 @@ function Page() {
       realNotices={notices}
       totalPublished={total}
       includeDemo={false}
+      loadMoreNotices={async (offset) => {
+        const page = await listPublicNotices({ data: { offset, limit: MORE_NOTICES } });
+        return page.rows;
+      }}
     />
   );
 }

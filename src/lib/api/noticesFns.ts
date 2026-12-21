@@ -636,35 +636,50 @@ export const listPublicNotices = createServerFn({ method: "GET" })
         search?: string;
         from?: string;
         to?: string;
+        offset?: number;
+        limit?: number;
       },
   )
   .handler(async ({ data }) => {
-    // Published notices as the public sees them, cached for an hour.
-    let rows = await cacheGetOrSet(PUBLIC_LIST_KEY, DEFAULT_CACHE_TTL_SECONDS, async () => {
-      const published = await listPublishedNotices();
-      return published.map((n) => toPublic(n, false));
+    const offset = Math.max(0, Math.floor(data.offset ?? 0));
+    const limit = data.limit && data.limit > 0 ? Math.min(500, Math.floor(data.limit)) : 50;
+    // One cache entry per page/filter combination instead of the whole registry.
+    const key = `lnb:public:list:${offset}:${limit}:${data.category ?? ""}:${data.state ?? ""}:${data.search ?? ""}:${data.from ?? ""}:${data.to ?? ""}`;
+
+    return cacheGetOrSet(key, DEFAULT_CACHE_TTL_SECONDS, async () => {
+      const store = await getStore();
+      const query: Record<string, unknown> = { status: "published" };
+      if (data.category) query["category"] = data.category;
+      if (data.state) query["state"] = data.state;
+      if (data.from || data.to) {
+        const range: Record<string, Date> = {};
+        if (data.from) range["$gte"] = new Date(data.from);
+        if (data.to) {
+          const to = new Date(data.to);
+          to.setHours(23, 59, 59, 999);
+          range["$lte"] = to;
+        }
+        query["publishedAt"] = range;
+      }
+      if (data.search) {
+        const escaped = data.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        query["$or"] = [
+          { title: { $regex: escaped, $options: "i" } },
+          { body: { $regex: escaped, $options: "i" } },
+          { publisherName: { $regex: escaped, $options: "i" } },
+        ];
+      }
+
+      // Served by the { status, publishedAt } index: no full collection load.
+      const total = await store.notices.countDocuments(query);
+      const docs = await store.notices
+        .find(query)
+        .sort("publishedAt", -1)
+        .skip(offset)
+        .limit(limit)
+        .toArray();
+      return { rows: docs.map((n) => toPublic(n, false)), total };
     });
-    if (data.category) rows = rows.filter((n) => n.category === data.category);
-    if (data.state) rows = rows.filter((n) => n.state === data.state);
-    if (data.search) {
-      const q = data.search.toLowerCase();
-      rows = rows.filter(
-        (n) =>
-          n.title.toLowerCase().includes(q) ||
-          n.body.toLowerCase().includes(q) ||
-          n.publisherName.toLowerCase().includes(q),
-      );
-    }
-    if (data.from) {
-      const from = new Date(data.from);
-      rows = rows.filter((n) => n.publishedAt && new Date(n.publishedAt) >= from);
-    }
-    if (data.to) {
-      const to = new Date(data.to);
-      to.setHours(23, 59, 59, 999);
-      rows = rows.filter((n) => n.publishedAt && new Date(n.publishedAt) <= to);
-    }
-    return rows;
   });
 
 // ---------- Admin ----------
@@ -1208,6 +1223,19 @@ export const adminCreateBaseAdmin = createServerFn({ method: "POST" })
     await store.admins.insertOne(admin);
     await logActivity(superId, "admin_created", `Base admin created: ${username}`);
     return { id: admin._id, username };
+  });
+
+/** Ends every session of a base admin (super admin only). */
+export const adminLogoutAdminSessions = createServerFn({ method: "POST" })
+  .validator((d: unknown) => d as { adminId: string })
+  .handler(async ({ data }) => {
+    const superId = await requireSuperAdminId();
+    const store = await getStore();
+    const admin = await store.admins.findOne({ _id: data.adminId });
+    if (!admin || (admin.role ?? "super") !== "base") throw new Error("Admin not found.");
+    await store.sessions.deleteMany({ subjectId: admin._id });
+    await logActivity(superId, "admin_sessions_cleared", `Sessions cleared: ${admin.username ?? admin.email}`);
+    return { ok: true };
   });
 
 /** Current maintenance-mode state (any admin). */

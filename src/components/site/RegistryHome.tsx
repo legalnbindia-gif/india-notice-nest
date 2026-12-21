@@ -23,7 +23,7 @@ import { SiteFooter } from "@/components/site/SiteFooter";
 import { TAXONOMY_GROUPS } from "@/lib/notice-taxonomy";
 import { NoticeTranslation } from "@/components/site/NoticeTranslation";
 import { INDIAN_STATES } from "@/lib/notices";
-import { readableTextColor } from "@/lib/util";
+import { optimizedImageUrl, readableTextColor } from "@/lib/util";
 import {
   LANGUAGE_OPTIONS,
   NOTICE_PRICE_INR,
@@ -159,15 +159,20 @@ export function RegistryHome({
   realNotices = [],
   totalPublished = 0,
   includeDemo = true,
+  loadMoreNotices,
 }: {
   initial?: RegistrySearch;
   realNotices?: NoticePublic[];
   totalPublished?: number;
   /** When false, only real notices are shown (no fictional samples). */
   includeDemo?: boolean;
+  /** Fetches the next page of real notices when the user loads more. */
+  loadMoreNotices?: (offset: number) => Promise<NoticePublic[]>;
 }) {
   const [today, setToday] = useState("");
   const user = useSessionUser();
+  const [realRows, setRealRows] = useState(realNotices);
+  const [noMore, setNoMore] = useState(false);
   const [language, setLanguage] = useState<NoticeLanguage>("original");
   const [q, setQ] = useState(initial.q ?? "");
   const [state, setState] = useState(initial.state ?? "");
@@ -226,7 +231,7 @@ export function RegistryHome({
     if (invalidRange) return [];
     const filters = { ...extra, query: q, state, category, period, from, to };
     const out: RegistryItem[] = [];
-    for (const [position, notice] of realNotices.entries()) {
+    for (const [position, notice] of realRows.entries()) {
       if (out.length >= count) break;
       const item = toRegistryItem(notice, today, position);
       if (matchesDemoNotice(item, filters, today)) out.push(item);
@@ -238,18 +243,33 @@ export function RegistryHome({
       }
     }
     return out;
-  }, [q, state, category, period, from, to, extra, today, count, invalidRange, realNotices, includeDemo]);
+  }, [q, state, category, period, from, to, extra, today, count, invalidRange, realRows, includeDemo]);
   const exhausted = includeDemo
     ? items.length < count || count >= MAX_NOTICES
-    : items.length < count || realNotices.length <= items.length || count >= MAX_NOTICES;
+    : noMore;
   useEffect(() => {
     setCount(BATCH * 2);
     setLoading(false);
     clearTimeout(loadTimer.current);
   }, [q, state, category, period, from, to, extra]);
   useEffect(() => () => clearTimeout(loadTimer.current), []);
-  function loadMore() {
+  async function loadMore() {
     if (loading) return;
+    // Real notices are fetched from the server page by page.
+    if (!includeDemo && loadMoreNotices && !noMore && count >= realRows.length) {
+      setLoading(true);
+      try {
+        const more = await loadMoreNotices(realRows.length);
+        if (more.length === 0) setNoMore(true);
+        else setRealRows((prev) => [...prev, ...more]);
+        setCount((c) => Math.min(MAX_NOTICES, c + BATCH));
+      } catch {
+        setNoMore(true);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
     setLoading(true);
     loadTimer.current = setTimeout(() => {
       setCount((c) => Math.min(MAX_NOTICES, c + BATCH));
@@ -421,11 +441,13 @@ export function RegistryHome({
                   ? "Live notices from the public record, followed by fictional reference samples."
                   : "Demo · Fictional reference notices, including simulated newspaper-sourced entries."}
             </span>
-            {totalPublished > 0 && (
+            {totalPublished > 0 || !includeDemo ? (
               <Link to="/filings" className="text-primary underline-offset-2 hover:underline">
-                View all {totalPublished} published notices
+                {totalPublished > 0
+                  ? `View all ${totalPublished} published notices`
+                  : "View all published notices"}
               </Link>
-            )}
+            ) : null}
           </p>
           {items.length === 0 ? (
             <div className="py-12 text-center">
@@ -474,7 +496,7 @@ export function RegistryHome({
                       </div>
                       {notice.imageUrl && (
                         <img
-                          src={notice.imageUrl}
+                          src={optimizedImageUrl(notice.imageUrl, 600) ?? notice.imageUrl}
                           alt=""
                           loading="lazy"
                           className="mt-3 aspect-[16/9] w-full border object-cover"

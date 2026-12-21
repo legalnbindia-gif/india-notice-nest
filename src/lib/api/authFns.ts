@@ -73,6 +73,20 @@ export const getCurrentAdmin = createServerFn({ method: "GET" }).handler(async (
   } satisfies SessionAdmin;
 });
 
+/** Why the admin session is (not) usable, so the console can explain it. */
+export const adminSessionState = createServerFn({ method: "GET" }).handler(async () => {
+  const id = await currentSessionId("admin");
+  if (!id) return { state: "signed-out" as const };
+  if (id === ENV_ADMIN_ID) {
+    return envAdminCredentials() ? { state: "active" as const } : { state: "signed-out" as const };
+  }
+  const admin = await (await getStore()).admins.findOne({ _id: id });
+  if (!admin) return { state: "signed-out" as const };
+  if (admin.status === "paused") return { state: "paused" as const };
+  if (admin.status === "revoked") return { state: "revoked" as const };
+  return { state: "active" as const };
+});
+
 export const signupUser = createServerFn({ method: "POST" })
   .validator((d: unknown) => d as { email: string; password: string; name: string })
   .handler(async ({ data }) => {
@@ -144,8 +158,8 @@ export const adminLogin = createServerFn({ method: "POST" })
     if (admin.status && admin.status !== "active") {
       throw new Error(
         admin.status === "paused"
-          ? "Your admin access is paused. Contact the registry administrator."
-          : "Your admin access has been revoked. Contact the registry administrator.",
+          ? "Your admin access has been paused by the registry administrator. Please contact them if you think this is a mistake."
+          : "Your admin access has been revoked by the registry administrator. Please contact them if you think this is a mistake.",
       );
     }
     const token = await issueSession("admin", admin._id);

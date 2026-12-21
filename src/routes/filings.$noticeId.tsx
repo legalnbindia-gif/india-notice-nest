@@ -7,7 +7,7 @@ import { getNoticeById, publisherProfile, type NoticePublic } from "@/lib/api/no
 import { getCurrentUser } from "@/lib/api/authFns";
 import { categoryLabel } from "@/lib/notices";
 import { SOURCE_DISCLAIMER } from "@/lib/registry-demo";
-import { formatIstDateTime, formatIstLong, LANGUAGE_LABELS, TRANSLATION_LANGUAGES, type TranslationLanguage, readableTextColor } from "@/lib/util";
+import { formatIstDateTime, formatIstLong, LANGUAGE_LABELS, TRANSLATION_LANGUAGES, type TranslationLanguage, optimizedImageUrl, readableTextColor } from "@/lib/util";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/filings/$noticeId")({
@@ -122,7 +122,12 @@ function FilingPage() {
         )}
 
         {notice.imageUrl && (
-          <img src={notice.imageUrl} alt="Attached to this notice" className="mt-6 max-h-80 border" />
+          <img
+            src={optimizedImageUrl(notice.imageUrl) ?? notice.imageUrl}
+            alt="Attached to this notice"
+            loading="lazy"
+            className="mt-6 max-h-80 border"
+          />
         )}
 
         {notice.previousNoticeId && (

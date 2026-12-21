@@ -80,8 +80,16 @@ export function normalizeAddress(value: string): string {
     .join("\n");
 }
 
-/** Short relative time, e.g. "just now", "12 minutes ago", "3 days ago". */
-export function timeAgo(value: string | Date | null | undefined, now = Date.now()): string {
+/** Cloudinary delivery URL with auto format/quality and a width cap. */
+export function optimizedImageUrl(url: string | null | undefined, width = 900): string | null {
+  if (!url) return null;
+  if (!url.includes("res.cloudinary.com") || !url.includes("/upload/")) return url;
+  // Leave URLs that already carry a transformation alone.
+  if (/\/upload\/[a-z]+_/.test(url)) return url;
+  return url.replace("/upload/", `/upload/f_auto,q_auto,w_${width}/`);
+}
+
+/** Short relative time, e.g. "just now", "12 minutes ago", "3 days ago". */export function timeAgo(value: string | Date | null | undefined, now = Date.now()): string {
   if (!value) return "never";
   const then = typeof value === "string" ? new Date(value).getTime() : value.getTime();
   if (!Number.isFinite(then)) return "never";
@@ -95,14 +103,31 @@ export function timeAgo(value: string | Date | null | undefined, now = Date.now(
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
-export const TRANSLATION_LANGUAGES = ["en", "hi", "gu", "kn"] as const;
+export const TRANSLATION_LANGUAGES = [
+  "en",
+  "hi",
+  "mr",
+  "ur",
+  "te",
+  "gu",
+  "bn",
+  "kn",
+  "pa",
+  "ta",
+] as const;
 export type TranslationLanguage = (typeof TRANSLATION_LANGUAGES)[number];
 
 export const LANGUAGE_LABELS: Record<TranslationLanguage, string> = {
   en: "English",
   hi: "Hindi",
+  mr: "Marathi",
+  ur: "Urdu",
+  te: "Telugu",
   gu: "Gujarati",
+  bn: "Bengali",
   kn: "Kannada",
+  pa: "Punjabi",
+  ta: "Tamil",
 };
 
 const STATUS_ORDER: NoticeStatus[] = [
