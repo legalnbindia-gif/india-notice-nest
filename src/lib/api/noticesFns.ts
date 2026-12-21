@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { randomUUID } from "node:crypto";
-import { requireUserId, requireAdminId } from "../server/guards";
-import { currentSessionId, ENV_ADMIN_ID, envAdminCredentials } from "../server/auth";
+import { requireUserId, requireAdminId, requireSuperAdminId } from "../server/guards";
+import { currentSessionId, ENV_ADMIN_ID, envAdminCredentials, hashPassword, SUPER_ADMIN_DISPLAY_NAME } from "../server/auth";
 import {
   findNotice,
   findNoticeByReference,
@@ -24,12 +24,13 @@ import {
 } from "../server/store";
 import { liveNoticeAmount, normalizeAddress, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate, istDateKey } from "../util";
 import { cashfreeConfigured, createCashfreeOrder, type CashfreeMode } from "../server/cashfree";
-import type { NoticeDoc, NoticeStatus } from "../server/dbTypes";
+import type { AdminDoc, NoticeDoc, NoticeStatus } from "../server/dbTypes";
 import { cacheGet, cacheGetOrSet, cacheSet, DEFAULT_CACHE_TTL_SECONDS } from "../server/cache";
 import { markPaymentPaid, refundPayment, verifyCashfreePayment } from "../server/payments";
 import { translateNoticeBody } from "../server/translate";
 import { acquireLock, releaseLock } from "../server/lock";
 import { readVisitStats } from "../server/visits";
+import { getSiteSettings, setMaintenance } from "../server/settings";
 
 export type SubmitNoticeInput = {
   category: string;
@@ -142,6 +143,13 @@ const publisherCacheKey = (userId: string) => `lnb:publisher:${userId}`;
 // A notice may be edited while it is a draft, unpaid, or sent back for revision.
 const EDITABLE_STATUSES: NoticeStatus[] = ["draft", "pending_payment", "revision_requested"];
 const isEditable = (status: NoticeStatus) => EDITABLE_STATUSES.includes(status);
+
+/** Name shown for an admin in the UI; the environment super admin stays anonymous. */
+async function adminDisplayName(adminId: string): Promise<string> {
+  if (adminId === ENV_ADMIN_ID) return SUPER_ADMIN_DISPLAY_NAME;
+  const admin = await (await getStore()).admins.findOne({ _id: adminId });
+  return admin?.username ?? admin?.email ?? adminId;
+}
 
 export const submitNotice = createServerFn({ method: "POST" })
   .validator((d: unknown) => d as SubmitNoticeInput)
@@ -705,13 +713,10 @@ export const adminDecide = createServerFn({ method: "POST" })
 
     try {
       const store = await getStore();
-      const adminEmail =
-        adminId === ENV_ADMIN_ID
-          ? (envAdminCredentials()?.username ?? adminId)
-          : ((await store.admins.findOne({ _id: adminId }))?.email ?? adminId);
+      const reviewerName = await adminDisplayName(adminId);
       const reviewer = {
         reviewedById: adminId,
-        reviewedByEmail: adminEmail,
+        reviewedByEmail: reviewerName,
         reviewedAt: new Date(),
       };
 
@@ -728,7 +733,7 @@ export const adminDecide = createServerFn({ method: "POST" })
           );
         }
         await updateNotice(notice._id, { status: "approved", reason: null, ...reviewer });
-        await logActivity(adminId, "notice_approved", `${notice.reference} approved by ${adminEmail}`);
+        await logActivity(adminId, "notice_approved", `${notice.reference} approved by ${reviewerName}`);
         return { status: "approved" as const };
       }
 
@@ -772,7 +777,7 @@ export const adminDecide = createServerFn({ method: "POST" })
       await logActivity(
         adminId,
         `notice_${status}`,
-        `${notice.reference} · ${data.reason.slice(0, 80)} (by ${adminEmail})`,
+        `${notice.reference} · ${data.reason.slice(0, 80)} (by ${reviewerName})`,
       );
       return { status };
     } finally {
@@ -805,6 +810,36 @@ export const adminApprovedNotices = createServerFn({ method: "GET" }).handler(as
   };
 });
 
+/** Sends an approved notice back to review before it is published. */
+export const adminUnapprove = createServerFn({ method: "POST" })
+  .validator((d: unknown) => d as { noticeId: string })
+  .handler(async ({ data }) => {
+    const adminId = await requireAdminId();
+    const lockName = `notice:${data.noticeId}`;
+    const lock = await acquireLock(lockName);
+    if (!lock) {
+      throw new Error("Another administrator is handling this notice right now. Please try again.");
+    }
+    try {
+      const notice = await findNotice(data.noticeId);
+      if (!notice) throw new Error("Notice not found.");
+      if (notice.status !== "approved") {
+        throw new Error("Only approved notices can be sent back for review.");
+      }
+      await updateNotice(notice._id, {
+        status: "pending_review",
+        reason: null,
+        reviewedById: adminId,
+        reviewedByEmail: await adminDisplayName(adminId),
+        reviewedAt: new Date(),
+      });
+      await logActivity(adminId, "notice_unapproved", `${notice.reference} sent back for review`);
+      return { ok: true };
+    } finally {
+      await releaseLock(lockName, lock);
+    }
+  });
+
 /** Publishes every approved notice in one go. */
 export const adminPublishAllApproved = createServerFn({ method: "POST" }).handler(async () => {
   const adminId = await requireAdminId();
@@ -812,10 +847,7 @@ export const adminPublishAllApproved = createServerFn({ method: "POST" }).handle
   if (approved.length === 0) return { published: 0 };
 
   const store = await getStore();
-  const adminEmail =
-    adminId === ENV_ADMIN_ID
-      ? (envAdminCredentials()?.username ?? adminId)
-      : ((await store.admins.findOne({ _id: adminId }))?.email ?? adminId);
+  const adminName = await adminDisplayName(adminId);
 
   const now = new Date();
   await updateNotices(
@@ -827,7 +859,7 @@ export const adminPublishAllApproved = createServerFn({ method: "POST" }).handle
         objectionEndDate: objectionEndDate(now, notice.objectionDays),
         reason: null,
         reviewedById: adminId,
-        reviewedByEmail: adminEmail,
+        reviewedByEmail: adminName,
         reviewedAt: now,
       },
     })),
@@ -835,7 +867,7 @@ export const adminPublishAllApproved = createServerFn({ method: "POST" }).handle
   await logActivity(
     adminId,
     "notices_published",
-    `${approved.length} approved notice(s) added to the registry by ${adminEmail}`,
+    `${approved.length} approved notice(s) added to the registry by ${adminName}`,
   );
   return { published: approved.length };
 });
@@ -1061,6 +1093,11 @@ export const adminActivity = createServerFn({ method: "GET" })
     const all = await listActivity(ACTIVITY_LIMIT);
     const pageCount = Math.max(1, Math.ceil(all.length / ACTIVITY_PAGE_SIZE));
     const page = Math.min(Math.max(1, Math.floor(data.page ?? 1)), pageCount);
+    // The super admin's login name must never reach the client, including
+    // from older log entries.
+    const superName = envAdminCredentials()?.username;
+    const hideSuper = (text: string) =>
+      superName ? text.split(superName).join(SUPER_ADMIN_DISPLAY_NAME) : text;
     return {
       page,
       pageCount,
@@ -1069,9 +1106,9 @@ export const adminActivity = createServerFn({ method: "GET" })
         .slice((page - 1) * ACTIVITY_PAGE_SIZE, page * ACTIVITY_PAGE_SIZE)
         .map((a) => ({
           id: a._id,
-          actor: a.actor,
+          actor: a.actor === ENV_ADMIN_ID ? SUPER_ADMIN_DISPLAY_NAME : hideSuper(a.actor),
           action: a.action,
-          detail: a.detail,
+          detail: hideSuper(a.detail),
           at: a.at.toISOString(),
         })),
     };
@@ -1079,3 +1116,112 @@ export const adminActivity = createServerFn({ method: "GET" })
 
 export type AdminDashboardData = Awaited<ReturnType<typeof adminDashboard>>;
 export type AdminQueueData = Awaited<ReturnType<typeof adminQueue>>;
+
+// ---------- Admin team and site controls ----------
+
+/** The admin team and per-admin approval counts. Base admins never see the super admin. */
+export const adminTeam = createServerFn({ method: "GET" }).handler(async () => {
+  const viewerId = await requireAdminId();
+  const store = await getStore();
+  const [admins, notices] = await Promise.all([
+    store.admins.find({}).toArray(),
+    store.notices.find({}).toArray(),
+  ]);
+
+  const counts = new Map<string, number>();
+  for (const n of notices) {
+    if (n.reviewedById) counts.set(n.reviewedById, (counts.get(n.reviewedById) ?? 0) + 1);
+  }
+
+  let viewerIsSuper = true;
+  try {
+    await requireSuperAdminId();
+  } catch {
+    viewerIsSuper = false;
+  }
+
+  const baseAdmins = admins
+    .filter((a) => (a.role ?? "super") === "base")
+    .map((a) => ({
+      id: a._id,
+      username: a.username ?? a.email,
+      name: a.name ?? "",
+      status: a.status ?? "active",
+      createdAt: a.createdAt.toISOString(),
+      approvedCount: counts.get(a._id) ?? 0,
+    }))
+    .sort((a, b) => a.username.localeCompare(b.username));
+
+  return {
+    viewerIsSuper,
+    viewerApprovals: counts.get(viewerId) ?? 0,
+    // Only the super admin learns about the super admin's numbers.
+    superApprovals: viewerIsSuper ? (counts.get(ENV_ADMIN_ID) ?? 0) : null,
+    baseAdmins,
+  };
+});
+
+/** Pauses, revokes or restores a base admin (super admin only). */
+export const adminSetBaseAdminStatus = createServerFn({ method: "POST" })
+  .validator((d: unknown) => d as { adminId: string; status: "active" | "paused" | "revoked" })
+  .handler(async ({ data }) => {
+    const superId = await requireSuperAdminId();
+    const store = await getStore();
+    const admin = await store.admins.findOne({ _id: data.adminId });
+    if (!admin || (admin.role ?? "super") !== "base") throw new Error("Admin not found.");
+    await store.admins.updateOne({ _id: admin._id }, { $set: { status: data.status } });
+    // A revoked admin must not keep a session that could revive on restore.
+    if (data.status === "revoked") {
+      await store.sessions.deleteMany({ subjectId: admin._id });
+    }
+    await logActivity(
+      superId,
+      "admin_status",
+      `${admin.username ?? admin.email} → ${data.status}`,
+    );
+    return { ok: true };
+  });
+
+/** Creates a base admin (super admin only). */
+export const adminCreateBaseAdmin = createServerFn({ method: "POST" })
+  .validator((d: unknown) => d as { username: string; name?: string; password: string })
+  .handler(async ({ data }) => {
+    const superId = await requireSuperAdminId();
+    const username = data.username.trim();
+    if (!/^[A-Za-z0-9._-]{3,40}$/.test(username)) {
+      throw new Error("Username must be 3-40 letters, numbers, dots, dashes or underscores.");
+    }
+    if (data.password.length < 8) throw new Error("Use at least 8 characters for the password.");
+    const store = await getStore();
+    if (await store.admins.findOne({ username })) throw new Error("That username is taken.");
+
+    const admin: AdminDoc = {
+      _id: `adm_${randomUUID().replace(/-/g, "").slice(0, 16)}`,
+      email: `${username}@admin.local`,
+      username,
+      name: data.name?.trim() || username,
+      passwordHash: hashPassword(data.password),
+      role: "base",
+      status: "active",
+      createdAt: new Date(),
+    };
+    await store.admins.insertOne(admin);
+    await logActivity(superId, "admin_created", `Base admin created: ${username}`);
+    return { id: admin._id, username };
+  });
+
+/** Current maintenance-mode state (any admin). */
+export const adminMaintenanceStatus = createServerFn({ method: "GET" }).handler(async () => {
+  await requireAdminId();
+  return getSiteSettings();
+});
+
+/** Takes the public site down or brings it back (super admin only). */
+export const adminSetMaintenance = createServerFn({ method: "POST" })
+  .validator((d: unknown) => d as { enabled: boolean; message?: string })
+  .handler(async ({ data }) => {
+    const superId = await requireSuperAdminId();
+    await setMaintenance(data.enabled, superId, data.message ?? "");
+    await logActivity(superId, "maintenance", data.enabled ? "Website taken down" : "Website restored");
+    return { ok: true };
+  });

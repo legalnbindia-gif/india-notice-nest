@@ -1,9 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { toast } from "sonner";
 import { ManagementLayout, ManagementStats } from "@/components/site/ManagementLayout";
 import { Button } from "@/components/ui/button";
 import { formatIstLong, timeAgo } from "@/lib/util";
 import { getCurrentAdmin, adminLogout } from "@/lib/api/authFns";
-import { adminDashboard as adminDashboardFn } from "@/lib/api/noticesFns";
+import {
+  adminDashboard as adminDashboardFn,
+  adminMaintenanceStatus,
+  adminSetMaintenance,
+} from "@/lib/api/noticesFns";
 import { categoryLabel } from "@/lib/notices";
 
 export const Route = createFileRoute("/admin")({
@@ -11,14 +17,36 @@ export const Route = createFileRoute("/admin")({
   loader: async () => {
     const admin = await getCurrentAdmin();
     const data = admin ? await adminDashboardFn() : null;
-    return { admin, data };
+    const maintenance = admin ? await adminMaintenanceStatus() : null;
+    return { admin, data, maintenance };
   },
   head: () => ({ meta: [{ title: "Admin dashboard — Legal Notice Board" }, { name: "robots", content: "noindex" }] }),
   component: AdminDashboard,
 });
 
+function MaintenanceToggle({ enabled }: { enabled: boolean }) {
+  const [busy, setBusy] = useState(false);
+  async function toggle() {
+    setBusy(true);
+    try {
+      await adminSetMaintenance({ data: { enabled: !enabled } });
+      toast.success(enabled ? "Website is back online." : "Website taken down.");
+      window.location.reload();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not change the website status.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Button variant={enabled ? "default" : "outline"} disabled={busy} onClick={toggle}>
+      {busy ? "Working…" : enabled ? "Bring website back" : "Take website down"}
+    </Button>
+  );
+}
+
 function AdminDashboard() {
-  const { admin, data } = Route.useLoaderData();
+  const { admin, data, maintenance } = Route.useLoaderData();
 
   if (!admin) {
     return (
@@ -50,7 +78,7 @@ function AdminDashboard() {
           <p className="smallcaps text-xs text-primary">Registry administration</p>
           <h1 className="mt-2 font-serif text-4xl font-semibold">Dashboard</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Signed in as {admin.email}. The publication record, at a glance.
+            Signed in as {admin.displayName}. The publication record, at a glance.
           </p>
         </div>
         <div className="flex gap-3">
@@ -83,6 +111,22 @@ function AdminDashboard() {
           <Button asChild>
             <Link to="/admin/approved">Review approved notices</Link>
           </Button>
+        </div>
+      )}
+
+      {admin.role === "super" && maintenance && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border border-border bg-card p-4">
+          <div>
+            <p className="text-sm font-medium">
+              Website status: {maintenance.maintenance ? "taken down" : "live"}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {maintenance.maintenance
+                ? "Visitors currently see: “We’ll be with you soon.”"
+                : "Temporarily take the public website down if needed."}
+            </p>
+          </div>
+          <MaintenanceToggle enabled={maintenance.maintenance} />
         </div>
       )}
 

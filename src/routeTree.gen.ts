@@ -26,6 +26,7 @@ import { Route as AdminApprovalsRouteImport } from './routes/admin_.approvals'
 import { Route as AdminApprovedRouteImport } from './routes/admin_.approved'
 import { Route as AdminInsightsRouteImport } from './routes/admin_.insights'
 import { Route as AdminLoginRouteImport } from './routes/admin_.login'
+import { Route as AdminTeamRouteImport } from './routes/admin_.team'
 import { Route as AdminTransactionsRouteImport } from './routes/admin_.transactions'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
@@ -124,6 +125,11 @@ const AdminLoginRoute = AdminLoginRouteImport.update({
   path: '/admin/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminTeamRoute = AdminTeamRouteImport.update({
+  id: '/admin_/team',
+  path: '/admin/team',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminTransactionsRoute = AdminTransactionsRouteImport.update({
   id: '/admin_/transactions',
   path: '/admin/transactions',
@@ -203,6 +209,7 @@ export interface FileRoutesByFullPath {
   '/admin/approved': typeof AdminApprovedRoute
   '/admin/insights': typeof AdminInsightsRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/team': typeof AdminTeamRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/demo/advanced-search': typeof DemoAdvancedSearchRoute
@@ -234,6 +241,7 @@ export interface FileRoutesByTo {
   '/admin/approved': typeof AdminApprovedRoute
   '/admin/insights': typeof AdminInsightsRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/team': typeof AdminTeamRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/demo/advanced-search': typeof DemoAdvancedSearchRoute
@@ -266,6 +274,7 @@ export interface FileRoutesById {
   '/admin_/approved': typeof AdminApprovedRoute
   '/admin_/insights': typeof AdminInsightsRoute
   '/admin_/login': typeof AdminLoginRoute
+  '/admin_/team': typeof AdminTeamRoute
   '/admin_/transactions': typeof AdminTransactionsRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/demo_/advanced-search': typeof DemoAdvancedSearchRoute
@@ -299,6 +308,7 @@ export interface FileRouteTypes {
     | '/admin/approved'
     | '/admin/insights'
     | '/admin/login'
+    | '/admin/team'
     | '/admin/transactions'
     | '/blog/$slug'
     | '/demo/advanced-search'
@@ -330,6 +340,7 @@ export interface FileRouteTypes {
     | '/admin/approved'
     | '/admin/insights'
     | '/admin/login'
+    | '/admin/team'
     | '/admin/transactions'
     | '/blog/$slug'
     | '/demo/advanced-search'
@@ -361,6 +372,7 @@ export interface FileRouteTypes {
     | '/admin_/approved'
     | '/admin_/insights'
     | '/admin_/login'
+    | '/admin_/team'
     | '/admin_/transactions'
     | '/blog/$slug'
     | '/demo_/advanced-search'
@@ -393,6 +405,7 @@ export interface RootRouteChildren {
   AdminApprovedRoute: typeof AdminApprovedRoute
   AdminInsightsRoute: typeof AdminInsightsRoute
   AdminLoginRoute: typeof AdminLoginRoute
+  AdminTeamRoute: typeof AdminTeamRoute
   AdminTransactionsRoute: typeof AdminTransactionsRoute
   BlogSlugRoute: typeof BlogSlugRoute
   DemoAdvancedSearchRoute: typeof DemoAdvancedSearchRoute
@@ -528,6 +541,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin_/team': {
+      id: '/admin_/team'
+      path: '/admin/team'
+      fullPath: '/admin/team'
+      preLoaderRoute: typeof AdminTeamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin_/transactions': {
       id: '/admin_/transactions'
       path: '/admin/transactions'
@@ -633,6 +653,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminApprovedRoute: AdminApprovedRoute,
   AdminInsightsRoute: AdminInsightsRoute,
   AdminLoginRoute: AdminLoginRoute,
+  AdminTeamRoute: AdminTeamRoute,
   AdminTransactionsRoute: AdminTransactionsRoute,
   BlogSlugRoute: BlogSlugRoute,
   DemoAdvancedSearchRoute: DemoAdvancedSearchRoute,

@@ -1,4 +1,4 @@
-import type { ActivityDoc, AdminDoc, NoticeDoc, NoticeStatus, PaymentDoc, SessionDoc, UserDoc } from "./dbTypes";
+import type { ActivityDoc, AdminDoc, NoticeDoc, NoticeStatus, PaymentDoc, SessionDoc, SettingsDoc, UserDoc } from "./dbTypes";
 import { getCollections } from "./db";
 import { newId, referenceGenerate } from "../util";
 import { cacheDeleteByPrefix } from "./cache";
@@ -27,7 +27,9 @@ export type Store = {
   };
   admins: {
     findOne(q: Record<string, unknown>): Promise<AdminDoc | null>;
+    find(q?: Record<string, unknown>): { toArray(): Promise<AdminDoc[]> };
     insertOne(doc: AdminDoc): Promise<unknown>;
+    updateOne(q: Record<string, unknown>, patch: { $set: Partial<AdminDoc> }): Promise<unknown>;
   };
   notices: {
     findOne(q: Record<string, unknown>): Promise<NoticeDoc | null>;
@@ -66,6 +68,14 @@ export type Store = {
     insertOne(doc: SessionDoc): Promise<unknown>;
     deleteOne(q: Record<string, unknown>): Promise<unknown>;
     deleteMany(q: Record<string, unknown>): Promise<unknown>;
+  };
+  settings: {
+    findOne(q: Record<string, unknown>): Promise<SettingsDoc | null>;
+    updateOne(
+      q: Record<string, unknown>,
+      patch: { $set: Partial<SettingsDoc> },
+      options?: { upsert?: boolean },
+    ): Promise<unknown>;
   };
 };
 

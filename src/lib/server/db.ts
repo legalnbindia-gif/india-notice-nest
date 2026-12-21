@@ -1,4 +1,4 @@
-import type { Collections, UserDoc, AdminDoc, NoticeDoc, PaymentDoc, ActivityDoc, SessionDoc, FindBuilder } from "./dbTypes";
+import type { Collections, UserDoc, AdminDoc, NoticeDoc, PaymentDoc, ActivityDoc, SessionDoc, SettingsDoc, FindBuilder } from "./dbTypes";
 
 declare global {
   interface ProcessEnv {
@@ -43,10 +43,17 @@ export class MemoryCollection<T extends AnyDoc> {
       ) ?? null
     );
   }
-  async updateOne(query: Record<string, unknown>, patch: { $set: Partial<T> }) {
+  async updateOne(query: Record<string, unknown>, patch: { $set: Partial<T> }, options?: { upsert?: boolean }) {
     const doc = await this.findOne(query);
-    if (doc) Object.assign(doc, patch.$set);
-    return { matchedCount: doc ? 1 : 0 };
+    if (doc) {
+      Object.assign(doc, patch.$set);
+      return { matchedCount: 1 };
+    }
+    if (options?.upsert) {
+      this.docs.push({ ...query, ...patch.$set } as T);
+      return { matchedCount: 0, upsertedCount: 1 };
+    }
+    return { matchedCount: 0 };
   }
   async deleteOne(query: Record<string, unknown>) {
     const index = this.docs.findIndex((d) =>
@@ -125,6 +132,7 @@ async function mongoCollections(): Promise<Collections> {
     payments: db.collection<PaymentDoc>("payments") as unknown as PaymentCollection,
     activity: db.collection<ActivityDoc>("activity") as unknown as ActivityCollection,
     sessions: db.collection<SessionDoc>("sessions") as unknown as SessionCollection,
+    settings: db.collection<SettingsDoc>("settings") as unknown as SettingsCollection,
   };
 }
 type UserCollection = Collections["users"];
@@ -133,6 +141,7 @@ type NoticeCollection = Collections["notices"];
 type PaymentCollection = Collections["payments"];
 type ActivityCollection = Collections["activity"];
 type SessionCollection = Collections["sessions"];
+type SettingsCollection = Collections["settings"];
 
 export async function getCollections(): Promise<Collections> {
   if (isMongoConfigured()) {
@@ -149,6 +158,7 @@ export async function getCollections(): Promise<Collections> {
     payments: new MemoryCollection<PaymentDoc>(),
     activity: new MemoryCollection<ActivityDoc>(),
     sessions: new MemoryCollection<SessionDoc>(),
+    settings: new MemoryCollection<SettingsDoc>(),
   };
   return globalThis.__lnbMemory;
 }

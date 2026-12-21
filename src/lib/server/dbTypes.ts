@@ -6,11 +6,27 @@ export type UserDoc = {
   createdAt: Date;
 };
 
+export type AdminRole = "super" | "base";
+export type AdminStatus = "active" | "paused" | "revoked";
+
 export type AdminDoc = {
   _id: string;
+  /** Login identifier: an email for the original admins, a username for base admins. */
   email: string;
+  username?: string;
+  name?: string;
   passwordHash: string;
+  role?: AdminRole;
+  status?: AdminStatus;
   createdAt: Date;
+};
+
+export type SettingsDoc = {
+  _id: string;
+  maintenance?: boolean;
+  maintenanceMessage?: string;
+  updatedAt?: Date;
+  updatedBy?: string;
 };
 
 export type NoticeStatus =
@@ -103,6 +119,7 @@ export type Collections = {
   payments: PaymentCollection;
   activity: ActivityCollection;
   sessions: SessionCollection;
+  settings: SettingsCollection;
 };
 
 export interface FindBuilder<T> {
@@ -118,7 +135,19 @@ export type UserCollection = {
 
 export type AdminCollection = {
   findOne(q: Record<string, unknown>): Promise<AdminDoc | null>;
+  find(q?: Record<string, unknown>): FindBuilder<AdminDoc>;
   insertOne(doc: AdminDoc): Promise<unknown>;
+  updateOne(q: Record<string, unknown>, patch: { $set: Partial<AdminDoc> }): Promise<unknown>;
+  deleteOne(q: Record<string, unknown>): Promise<unknown>;
+};
+
+export type SettingsCollection = {
+  findOne(q: Record<string, unknown>): Promise<SettingsDoc | null>;
+  updateOne(
+    q: Record<string, unknown>,
+    patch: { $set: Partial<SettingsDoc> },
+    options?: { upsert?: boolean },
+  ): Promise<unknown>;
 };
 
 export type NoticeCollection = {

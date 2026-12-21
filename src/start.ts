@@ -1,7 +1,24 @@
 import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/react-start";
 
 import { renderErrorPage } from "./lib/error-page";
+import { getSiteSettings, maintenancePage } from "./lib/server/settings";
 import { recordVisit } from "./lib/server/visits";
+
+  // Takes the public site down while the admin console stays reachable.
+const maintenanceMiddleware = createMiddleware().server(async ({ next, request }) => {
+  if (request.method !== "GET") return next();
+  const url = new URL(request.url);
+  const isConsole = url.pathname.startsWith("/admin");
+  const isAsset = url.pathname.startsWith("/assets") || url.pathname.includes(".");
+  if (isConsole || isAsset) return next();
+
+  const settings = await getSiteSettings().catch(() => ({ maintenance: false, message: "" }));
+  if (!settings.maintenance) return next();
+  return new Response(maintenancePage(settings.message), {
+    status: 503,
+    headers: { "content-type": "text/html; charset=utf-8", "retry-after": "3600" },
+  });
+});
 
 const errorMiddleware = createMiddleware().server(async ({ next }) => {
   try {
@@ -44,5 +61,5 @@ const visitMiddleware = createMiddleware().server(async ({ next, request }) => {
 // user-managed Supabase project is connected, no middleware here sets Authorization, and the
 // project did not intentionally replace it.
 export const startInstance = createStart(() => ({
-  requestMiddleware: [errorMiddleware, csrfMiddleware, visitMiddleware],
+  requestMiddleware: [maintenanceMiddleware, errorMiddleware, csrfMiddleware, visitMiddleware],
 }));

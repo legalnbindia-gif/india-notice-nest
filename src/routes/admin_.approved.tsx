@@ -8,6 +8,7 @@ import {
   adminApprovedNotices,
   adminDecide,
   adminPublishAllApproved,
+  adminUnapprove,
 } from "@/lib/api/noticesFns";
 import { formatIstDateTime, timeAgo } from "@/lib/util";
 
@@ -55,6 +56,20 @@ function ApprovedPage() {
       toast.error(e instanceof Error ? e.message : "Unable to publish the approved notices.");
     } finally {
       setBulkBusy(false);
+    }
+  }
+
+  async function unapprove(id: string) {
+    if (!window.confirm("Send this notice back to the approval queue?")) return;
+    setBusyId(id);
+    try {
+      await adminUnapprove({ data: { noticeId: id } });
+      toast.success("Notice sent back for review.");
+      window.location.reload();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Unable to unapprove the notice.");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -120,15 +135,25 @@ function ApprovedPage() {
                   )}
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="hover:bg-accent"
-                    disabled={busyId !== null || bulkBusy}
-                    onClick={() => publishOne(n.id)}
-                  >
-                    {busyId === n.id ? "Publishing…" : "Publish"}
-                  </Button>
+                  <div className="flex flex-wrap justify-end gap-1">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="hover:bg-accent"
+                      disabled={busyId !== null || bulkBusy}
+                      onClick={() => publishOne(n.id)}
+                    >
+                      {busyId === n.id ? "Publishing…" : "Publish"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busyId !== null || bulkBusy}
+                      onClick={() => unapprove(n.id)}
+                    >
+                      Unapprove
+                    </Button>
+                  </div>
                 </td>
               </tr>
             ))}

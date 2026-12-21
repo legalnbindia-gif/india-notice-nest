@@ -50,7 +50,9 @@ function AdminLoginPage() {
           },
         });
       }
-      navigate({ to: "/admin" });
+      // Full document navigation: the SSR request carries the new session
+      // cookie, so the console never renders its signed-out state first.
+      navigate({ to: "/admin", reloadDocument: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to sign in.");
     } finally {
@@ -75,11 +77,11 @@ function AdminLoginPage() {
         </p>
         <form onSubmit={submit} className="mt-8 grid gap-4" noValidate>
           <div className="grid gap-2">
-            <Label htmlFor="admin-email">Admin email</Label>
+            <Label htmlFor="admin-email">Email or username</Label>
             <Input
               id="admin-email"
               name="email"
-              type="email"
+              type="text"
               required
               autoComplete="username"
             />

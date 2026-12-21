@@ -8,6 +8,9 @@ const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 
 export const ENV_ADMIN_ID = "env-admin";
 
+/** Public label for the environment admin; never expose its login name. */
+export const SUPER_ADMIN_DISPLAY_NAME = "superadmin";
+
 export function envAdminCredentials(): { username: string; password: string } | null {
   const username = process.env["ADMIN_USERNAME"];
   const password = process.env["ADMIN_PASSWORD"];

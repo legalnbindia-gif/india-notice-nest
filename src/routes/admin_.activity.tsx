@@ -71,7 +71,7 @@ function ActivityPage() {
                 </td>
                 <td className="px-3 py-3 text-muted-foreground">{a.detail}</td>
                 <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-muted-foreground">
-                  {a.actor}
+                  {a.actor === "env-admin" ? "superadmin" : a.actor}
                 </td>
               </tr>
             ))}

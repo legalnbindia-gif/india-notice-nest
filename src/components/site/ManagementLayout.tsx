@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode } from "react";
 import { SiteFooter, SiteMasthead } from "./SiteFooter";
 import { useSessionAdmin } from "@/hooks/use-session";
+import { adminLogout } from "@/lib/api/authFns";
 export function ManagementLayout({
   children,
   showFooter = true,
@@ -42,6 +43,19 @@ export function ManagementLayout({
               <Link to="/admin/insights" activeProps={{ className: "font-semibold text-primary" }}>
                 Insights
               </Link>
+              <Link to="/admin/team" activeProps={{ className: "font-semibold text-primary" }}>
+                Admins
+              </Link>
+              <button
+                type="button"
+                className="text-left text-muted-foreground hover:text-primary"
+                onClick={async () => {
+                  await adminLogout();
+                  window.location.href = "/admin/login";
+                }}
+              >
+                Log out
+              </button>
             </>
           ) : (
             <Link to="/profile" activeProps={{ className: "font-semibold text-primary" }}>

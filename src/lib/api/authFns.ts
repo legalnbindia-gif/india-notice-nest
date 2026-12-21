@@ -3,6 +3,7 @@ import { setCookie, deleteCookie } from "@tanstack/react-start/server";
 import { ADMIN_SESSION_COOKIE, SESSION_COOKIE } from "../server/cookies";
 import {
   ENV_ADMIN_ID,
+  SUPER_ADMIN_DISPLAY_NAME,
   envAdminCredentials,
   hashPassword,
   issueSession,
@@ -22,7 +23,12 @@ import { verifyPassword } from "../server/auth";
 import { enforceRateLimit } from "../server/ratelimit";
 
 export type SessionUser = { id: string; email: string; name: string };
-export type SessionAdmin = { id: string; email: string };
+export type SessionAdmin = {
+  id: string;
+  email: string;
+  role: "super" | "base";
+  displayName: string;
+};
 
 function cookieOptions() {
   return {
@@ -49,12 +55,22 @@ export const getCurrentAdmin = createServerFn({ method: "GET" }).handler(async (
   if (id === ENV_ADMIN_ID) {
     const envAdmin = envAdminCredentials();
     if (!envAdmin) return null;
-    return { id: ENV_ADMIN_ID, email: envAdmin.username } satisfies SessionAdmin;
+    return {
+      id: ENV_ADMIN_ID,
+      email: envAdmin.username,
+      role: "super" as const,
+      displayName: SUPER_ADMIN_DISPLAY_NAME,
+    } satisfies SessionAdmin;
   }
   const s = await getStore();
   const a = await s.admins.findOne({ _id: id });
-  if (!a) return null;
-  return { id: a._id, email: a.email } satisfies SessionAdmin;
+  if (!a || (a.status && a.status !== "active")) return null;
+  return {
+    id: a._id,
+    email: a.email,
+    role: a.role ?? "super",
+    displayName: a.username ?? a.email,
+  } satisfies SessionAdmin;
 });
 
 export const signupUser = createServerFn({ method: "POST" })
@@ -108,18 +124,39 @@ export const adminLogin = createServerFn({ method: "POST" })
     ) {
       const token = await issueSession("admin", ENV_ADMIN_ID);
       setCookie(ADMIN_SESSION_COOKIE, token, cookieOptions());
-      await logActivity(ENV_ADMIN_ID, "admin_login", `Admin signed in: ${envAdmin.username}`);
-      return { id: ENV_ADMIN_ID, email: envAdmin.username } satisfies SessionAdmin;
+      await logActivity(ENV_ADMIN_ID, "admin_login", "Super admin signed in");
+      return {
+        id: ENV_ADMIN_ID,
+        email: envAdmin.username,
+        role: "super" as const,
+        displayName: SUPER_ADMIN_DISPLAY_NAME,
+      } satisfies SessionAdmin;
     }
-    const email = input.toLowerCase();
-    const admin = await findAdminByEmail(email);
+
+    // Base admins sign in with a username; older admins used an email.
+    const store = await getStore();
+    const admin =
+      (await findAdminByEmail(input.toLowerCase())) ??
+      (await store.admins.findOne({ username: input }));
     if (!admin || !verifyPassword(data.password, admin.passwordHash)) {
       throw new Error("Administrator credentials are incorrect.");
     }
+    if (admin.status && admin.status !== "active") {
+      throw new Error(
+        admin.status === "paused"
+          ? "Your admin access is paused. Contact the registry administrator."
+          : "Your admin access has been revoked. Contact the registry administrator.",
+      );
+    }
     const token = await issueSession("admin", admin._id);
     setCookie(ADMIN_SESSION_COOKIE, token, cookieOptions());
-    await logActivity(admin._id, "admin_login", `Admin signed in: ${email}`);
-    return { id: admin._id, email: admin.email } satisfies SessionAdmin;
+    await logActivity(admin._id, "admin_login", `Admin signed in: ${admin.username ?? admin.email}`);
+    return {
+      id: admin._id,
+      email: admin.email,
+      role: admin.role ?? "super",
+      displayName: admin.username ?? admin.email,
+    } satisfies SessionAdmin;
   });
 
 export const adminLogout = createServerFn({ method: "POST" }).handler(async () => {
@@ -147,5 +184,10 @@ export const adminSignup = createServerFn({ method: "POST" })
     const token = await issueSession("admin", admin._id);
     setCookie(ADMIN_SESSION_COOKIE, token, cookieOptions());
     await logActivity(admin._id, "admin_signup", `Admin account created: ${email}`);
-    return { id: admin._id, email: admin.email } satisfies SessionAdmin;
+    return {
+      id: admin._id,
+      email: admin.email,
+      role: admin.role ?? "super",
+      displayName: admin.username ?? admin.email,
+    } satisfies SessionAdmin;
   });
