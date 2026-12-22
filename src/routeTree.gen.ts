@@ -12,8 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AdvancedSearchRouteImport } from './routes/advanced-search'
-import { Route as DemoRouteImport } from './routes/demo'
-import { Route as HomeRouteImport } from './routes/home'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PostANoticeRouteImport } from './routes/post-a-notice'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -31,15 +29,12 @@ import { Route as AdminTransactionsRouteImport } from './routes/admin_.transacti
 import { Route as AdminUsersRouteImport } from './routes/admin_.users'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
-import { Route as DemoAdvancedSearchRouteImport } from './routes/demo_.advanced-search'
 import { Route as FilingsIndexRouteImport } from './routes/filings.index'
 import { Route as FilingsNoticeIdRouteImport } from './routes/filings.$noticeId'
-import { Route as HomeNewspaper_v1RouteImport } from './routes/home_.newspaper_v1'
 import { Route as NoticesNoticeIdRouteImport } from './routes/notices.$noticeId'
 import { Route as PublishersPublisherIdRouteImport } from './routes/publishers.$publisherId'
 import { Route as RegistryNoticeIdRouteImport } from './routes/registry.$noticeId'
 import { Route as ApiCashfreeWebhookRouteImport } from './routes/api.cashfree.webhook'
-import { Route as DemoRegistryNoticeIdRouteImport } from './routes/demo_.registry.$noticeId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -54,16 +49,6 @@ const AdminRoute = AdminRouteImport.update({
 const AdvancedSearchRoute = AdvancedSearchRouteImport.update({
   id: '/advanced-search',
   path: '/advanced-search',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DemoRoute = DemoRouteImport.update({
-  id: '/demo',
-  path: '/demo',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HomeRoute = HomeRouteImport.update({
-  id: '/home',
-  path: '/home',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -151,11 +136,6 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
   path: '/blog/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DemoAdvancedSearchRoute = DemoAdvancedSearchRouteImport.update({
-  id: '/demo_/advanced-search',
-  path: '/demo/advanced-search',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const FilingsIndexRoute = FilingsIndexRouteImport.update({
   id: '/filings/',
   path: '/filings/',
@@ -164,11 +144,6 @@ const FilingsIndexRoute = FilingsIndexRouteImport.update({
 const FilingsNoticeIdRoute = FilingsNoticeIdRouteImport.update({
   id: '/filings/$noticeId',
   path: '/filings/$noticeId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HomeNewspaper_v1Route = HomeNewspaper_v1RouteImport.update({
-  id: '/home_/newspaper_v1',
-  path: '/home/newspaper_v1',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NoticesNoticeIdRoute = NoticesNoticeIdRouteImport.update({
@@ -191,18 +166,11 @@ const ApiCashfreeWebhookRoute = ApiCashfreeWebhookRouteImport.update({
   path: '/api/cashfree/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DemoRegistryNoticeIdRoute = DemoRegistryNoticeIdRouteImport.update({
-  id: '/demo_/registry/$noticeId',
-  path: '/demo/registry/$noticeId',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/advanced-search': typeof AdvancedSearchRoute
-  '/demo': typeof DemoRoute
-  '/home': typeof HomeRoute
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
   '/privacy': typeof PrivacyRoute
@@ -219,23 +187,18 @@ export interface FileRoutesByFullPath {
   '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/users': typeof AdminUsersRoute
   '/blog/$slug': typeof BlogSlugRoute
-  '/demo/advanced-search': typeof DemoAdvancedSearchRoute
   '/filings/$noticeId': typeof FilingsNoticeIdRoute
-  '/home/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
   '/registry/$noticeId': typeof RegistryNoticeIdRoute
   '/blog/': typeof BlogIndexRoute
   '/filings/': typeof FilingsIndexRoute
   '/api/cashfree/webhook': typeof ApiCashfreeWebhookRoute
-  '/demo/registry/$noticeId': typeof DemoRegistryNoticeIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/advanced-search': typeof AdvancedSearchRoute
-  '/demo': typeof DemoRoute
-  '/home': typeof HomeRoute
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
   '/privacy': typeof PrivacyRoute
@@ -252,24 +215,19 @@ export interface FileRoutesByTo {
   '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/users': typeof AdminUsersRoute
   '/blog/$slug': typeof BlogSlugRoute
-  '/demo/advanced-search': typeof DemoAdvancedSearchRoute
   '/filings/$noticeId': typeof FilingsNoticeIdRoute
-  '/home/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
   '/registry/$noticeId': typeof RegistryNoticeIdRoute
   '/blog': typeof BlogIndexRoute
   '/filings': typeof FilingsIndexRoute
   '/api/cashfree/webhook': typeof ApiCashfreeWebhookRoute
-  '/demo/registry/$noticeId': typeof DemoRegistryNoticeIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/advanced-search': typeof AdvancedSearchRoute
-  '/demo': typeof DemoRoute
-  '/home': typeof HomeRoute
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
   '/privacy': typeof PrivacyRoute
@@ -286,16 +244,13 @@ export interface FileRoutesById {
   '/admin_/transactions': typeof AdminTransactionsRoute
   '/admin_/users': typeof AdminUsersRoute
   '/blog/$slug': typeof BlogSlugRoute
-  '/demo_/advanced-search': typeof DemoAdvancedSearchRoute
   '/filings/$noticeId': typeof FilingsNoticeIdRoute
-  '/home_/newspaper_v1': typeof HomeNewspaper_v1Route
   '/notices/$noticeId': typeof NoticesNoticeIdRoute
   '/publishers/$publisherId': typeof PublishersPublisherIdRoute
   '/registry/$noticeId': typeof RegistryNoticeIdRoute
   '/blog/': typeof BlogIndexRoute
   '/filings/': typeof FilingsIndexRoute
   '/api/cashfree/webhook': typeof ApiCashfreeWebhookRoute
-  '/demo_/registry/$noticeId': typeof DemoRegistryNoticeIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -303,8 +258,6 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/advanced-search'
-    | '/demo'
-    | '/home'
     | '/login'
     | '/post-a-notice'
     | '/privacy'
@@ -321,23 +274,18 @@ export interface FileRouteTypes {
     | '/admin/transactions'
     | '/admin/users'
     | '/blog/$slug'
-    | '/demo/advanced-search'
     | '/filings/$noticeId'
-    | '/home/newspaper_v1'
     | '/notices/$noticeId'
     | '/publishers/$publisherId'
     | '/registry/$noticeId'
     | '/blog/'
     | '/filings/'
     | '/api/cashfree/webhook'
-    | '/demo/registry/$noticeId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/admin'
     | '/advanced-search'
-    | '/demo'
-    | '/home'
     | '/login'
     | '/post-a-notice'
     | '/privacy'
@@ -354,23 +302,18 @@ export interface FileRouteTypes {
     | '/admin/transactions'
     | '/admin/users'
     | '/blog/$slug'
-    | '/demo/advanced-search'
     | '/filings/$noticeId'
-    | '/home/newspaper_v1'
     | '/notices/$noticeId'
     | '/publishers/$publisherId'
     | '/registry/$noticeId'
     | '/blog'
     | '/filings'
     | '/api/cashfree/webhook'
-    | '/demo/registry/$noticeId'
   id:
     | '__root__'
     | '/'
     | '/admin'
     | '/advanced-search'
-    | '/demo'
-    | '/home'
     | '/login'
     | '/post-a-notice'
     | '/privacy'
@@ -387,24 +330,19 @@ export interface FileRouteTypes {
     | '/admin_/transactions'
     | '/admin_/users'
     | '/blog/$slug'
-    | '/demo_/advanced-search'
     | '/filings/$noticeId'
-    | '/home_/newspaper_v1'
     | '/notices/$noticeId'
     | '/publishers/$publisherId'
     | '/registry/$noticeId'
     | '/blog/'
     | '/filings/'
     | '/api/cashfree/webhook'
-    | '/demo_/registry/$noticeId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   AdvancedSearchRoute: typeof AdvancedSearchRoute
-  DemoRoute: typeof DemoRoute
-  HomeRoute: typeof HomeRoute
   LoginRoute: typeof LoginRoute
   PostANoticeRoute: typeof PostANoticeRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -421,16 +359,13 @@ export interface RootRouteChildren {
   AdminTransactionsRoute: typeof AdminTransactionsRoute
   AdminUsersRoute: typeof AdminUsersRoute
   BlogSlugRoute: typeof BlogSlugRoute
-  DemoAdvancedSearchRoute: typeof DemoAdvancedSearchRoute
   FilingsNoticeIdRoute: typeof FilingsNoticeIdRoute
-  HomeNewspaper_v1Route: typeof HomeNewspaper_v1Route
   NoticesNoticeIdRoute: typeof NoticesNoticeIdRoute
   PublishersPublisherIdRoute: typeof PublishersPublisherIdRoute
   RegistryNoticeIdRoute: typeof RegistryNoticeIdRoute
   BlogIndexRoute: typeof BlogIndexRoute
   FilingsIndexRoute: typeof FilingsIndexRoute
   ApiCashfreeWebhookRoute: typeof ApiCashfreeWebhookRoute
-  DemoRegistryNoticeIdRoute: typeof DemoRegistryNoticeIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -454,20 +389,6 @@ declare module '@tanstack/react-router' {
       path: '/advanced-search'
       fullPath: '/advanced-search'
       preLoaderRoute: typeof AdvancedSearchRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/demo': {
-      id: '/demo'
-      path: '/demo'
-      fullPath: '/demo'
-      preLoaderRoute: typeof DemoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/home': {
-      id: '/home'
-      path: '/home'
-      fullPath: '/home'
-      preLoaderRoute: typeof HomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -589,13 +510,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BlogSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/demo_/advanced-search': {
-      id: '/demo_/advanced-search'
-      path: '/demo/advanced-search'
-      fullPath: '/demo/advanced-search'
-      preLoaderRoute: typeof DemoAdvancedSearchRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/filings/': {
       id: '/filings/'
       path: '/filings'
@@ -608,13 +522,6 @@ declare module '@tanstack/react-router' {
       path: '/filings/$noticeId'
       fullPath: '/filings/$noticeId'
       preLoaderRoute: typeof FilingsNoticeIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/home_/newspaper_v1': {
-      id: '/home_/newspaper_v1'
-      path: '/home/newspaper_v1'
-      fullPath: '/home/newspaper_v1'
-      preLoaderRoute: typeof HomeNewspaper_v1RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notices/$noticeId': {
@@ -645,13 +552,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCashfreeWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/demo_/registry/$noticeId': {
-      id: '/demo_/registry/$noticeId'
-      path: '/demo/registry/$noticeId'
-      fullPath: '/demo/registry/$noticeId'
-      preLoaderRoute: typeof DemoRegistryNoticeIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -659,8 +559,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   AdvancedSearchRoute: AdvancedSearchRoute,
-  DemoRoute: DemoRoute,
-  HomeRoute: HomeRoute,
   LoginRoute: LoginRoute,
   PostANoticeRoute: PostANoticeRoute,
   PrivacyRoute: PrivacyRoute,
@@ -677,16 +575,13 @@ const rootRouteChildren: RootRouteChildren = {
   AdminTransactionsRoute: AdminTransactionsRoute,
   AdminUsersRoute: AdminUsersRoute,
   BlogSlugRoute: BlogSlugRoute,
-  DemoAdvancedSearchRoute: DemoAdvancedSearchRoute,
   FilingsNoticeIdRoute: FilingsNoticeIdRoute,
-  HomeNewspaper_v1Route: HomeNewspaper_v1Route,
   NoticesNoticeIdRoute: NoticesNoticeIdRoute,
   PublishersPublisherIdRoute: PublishersPublisherIdRoute,
   RegistryNoticeIdRoute: RegistryNoticeIdRoute,
   BlogIndexRoute: BlogIndexRoute,
   FilingsIndexRoute: FilingsIndexRoute,
   ApiCashfreeWebhookRoute: ApiCashfreeWebhookRoute,
-  DemoRegistryNoticeIdRoute: DemoRegistryNoticeIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -5,7 +5,7 @@ const TITLE = "Log in — Legal Notice Board";
 const DESCRIPTION = "Log in to Legal Notice Board to publish and manage public notices across India.";
 
 export const Route = createFileRoute("/login")({
-  staticData: { sitemap: true },
+  staticData: { sitemap: false },
   validateSearch: (s: Record<string, unknown>): { redirect?: string } => {
     // Only same-site paths are accepted, never an external URL.
     const redirect = typeof s["redirect"] === "string" ? s["redirect"] : "";

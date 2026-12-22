@@ -388,7 +388,7 @@ export function RegistryHome({
               </SelectContent>
             </Select>
             <Button asChild variant="outline" className="h-10">
-              <Link to="/demo/advanced-search">
+              <Link to="/filings">
                 <SlidersHorizontal />
                 Advanced search
               </Link>
@@ -492,8 +492,7 @@ export function RegistryHome({
                           </Link>
                         ) : (
                           <Link
-                            to="/demo/registry/$noticeId"
-                            params={{ noticeId: notice.id }}
+                            to="/filings"
                             className="font-mono text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                           >
                             {notice.id}

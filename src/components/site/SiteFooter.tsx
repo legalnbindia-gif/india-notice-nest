@@ -22,7 +22,7 @@ export function SiteFooter() {
           <Link to="/filings" className="hover:underline">
             Published notices
           </Link>
-          <Link to="/demo/advanced-search" className="hover:underline">
+          <Link to="/filings" className="hover:underline">
             Advanced search
           </Link>
           <Link to="/blog" className="hover:underline">
@@ -76,7 +76,7 @@ export function SiteMasthead({
         {showPublicNav && (
           <nav className="flex flex-wrap gap-3 text-muted-foreground">
             {showAdvancedSearch && (
-              <Link to="/home" className="hover:text-foreground">
+              <Link to="/filings" className="hover:text-foreground">
                 Search
               </Link>
             )}
