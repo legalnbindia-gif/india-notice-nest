@@ -19,11 +19,14 @@ export function SiteFooter() {
           <Link to="/" className="hover:underline">
             Recent notices
           </Link>
-          <Link to="/" className="hover:underline">
+          <Link to="/advanced-search" className="hover:underline">
             Advanced search
           </Link>
           <Link to="/blog" className="hover:underline">
             Blog
+          </Link>
+          <Link to="/about" className="hover:underline">
+            About
           </Link>
           <Link to="/post-a-notice" className="hover:underline">
             Post a notice · ₹{NOTICE_PRICE_INR}
