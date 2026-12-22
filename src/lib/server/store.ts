@@ -16,6 +16,7 @@ export async function invalidatePublicCache(): Promise<void> {
     cacheDeleteByPrefix("lnb:public:"),
     cacheDeleteByPrefix("lnb:notice:"),
     cacheDeleteByPrefix("lnb:publisher:"),
+    cacheDeleteByPrefix("lnb:stats:"),
   ]);
 }
 

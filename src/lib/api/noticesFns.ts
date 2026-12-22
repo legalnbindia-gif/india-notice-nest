@@ -684,6 +684,19 @@ export const listPublicNotices = createServerFn({ method: "GET" })
     });
   });
 
+/**
+ * Registry size for the /about page. The count is cached in Redis (short TTL)
+ * and invalidated whenever a notice changes, so it reads as a live figure
+ * without counting the collection on every visit.
+ */
+export const publicStats = createServerFn({ method: "GET" }).handler(async () => {
+  const publishedNotices = await cacheGetOrSet("lnb:stats:published", 60, async () => {
+    const store = await getStore();
+    return store.notices.countDocuments({ status: "published" });
+  });
+  return { publishedNotices };
+});
+
 // ---------- Admin ----------
 
 export const adminQueue = createServerFn({ method: "GET" })

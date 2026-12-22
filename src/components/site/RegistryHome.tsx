@@ -157,13 +157,11 @@ function toRegistryItem(n: NoticePublic, today: string, position: number): Regis
 export function RegistryHome({
   initial = {},
   realNotices = [],
-  totalPublished = 0,
   includeDemo = true,
   loadMoreNotices,
 }: {
   initial?: RegistrySearch;
   realNotices?: NoticePublic[];
-  totalPublished?: number;
   /** When false, only real notices are shown (no fictional samples). */
   includeDemo?: boolean;
   /** Fetches the next page of real notices when the user loads more. */
@@ -441,13 +439,9 @@ export function RegistryHome({
                   ? "Live notices from the public record, followed by fictional reference samples."
                   : "Demo · Fictional reference notices, including simulated newspaper-sourced entries."}
             </span>
-            {totalPublished > 0 || !includeDemo ? (
-              <Link to="/filings" className="text-primary underline-offset-2 hover:underline">
-                {totalPublished > 0
-                  ? `View all ${totalPublished} published notices`
-                  : "View all published notices"}
-              </Link>
-            ) : null}
+            <Link to="/filings" className="text-primary underline-offset-2 hover:underline">
+              View all published notices
+            </Link>
           </p>
           {hasFilters && !exhausted && (
             <p className="mt-2 text-xs text-muted-foreground">

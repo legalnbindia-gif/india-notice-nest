@@ -15,8 +15,10 @@ export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
   validateSearch: parseRegistrySearch,
   loader: async () => {
-    const { rows, total } = await listPublicNotices({ data: { limit: INITIAL_NOTICES } });
-    return { notices: rows, total };
+    // The total is deliberately not returned: the public homepage must not
+    // expose the size of the registry, not even in the hydration payload.
+    const { rows } = await listPublicNotices({ data: { limit: INITIAL_NOTICES } });
+    return { notices: rows };
   },
   head: () => ({
     meta: [
@@ -33,13 +35,12 @@ export const Route = createFileRoute("/")({
 
 function Page() {
   const search = Route.useSearch();
-  const { notices, total } = Route.useLoaderData();
+  const { notices } = Route.useLoaderData();
   return (
     <RegistryHome
       key={JSON.stringify(search)}
       initial={search}
       realNotices={notices}
-      totalPublished={total}
       includeDemo={false}
       loadMoreNotices={async (offset) => {
         const page = await listPublicNotices({ data: { offset, limit: MORE_NOTICES } });
