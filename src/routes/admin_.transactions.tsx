@@ -1,4 +1,7 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { ManagementLayout } from "@/components/site/ManagementLayout";
 import {
   Pagination,
@@ -8,13 +11,14 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 import { getCurrentAdmin } from "@/lib/api/authFns";
-import { adminTransactions } from "@/lib/api/noticesFns";
+import { adminReconcilePayments, adminTransactions } from "@/lib/api/noticesFns";
 import { formatIstDateTime } from "@/lib/util";
 
 const STATUS_STYLES: Record<string, string> = {
   success: "border-seal bg-seal/10 text-seal",
   pending: "border-border bg-secondary text-foreground",
   failed: "border-destructive/40 bg-destructive/10 text-destructive",
+  refund_pending: "border-border bg-secondary text-muted-foreground",
   refunded: "border-border bg-secondary text-muted-foreground",
 };
 
@@ -46,6 +50,24 @@ export const Route = createFileRoute("/admin_/transactions")({
 function TransactionsPage() {
   const data = Route.useLoaderData();
   const navigate = Route.useNavigate();
+  const router = useRouter();
+  const [reconciling, setReconciling] = useState(false);
+
+  async function reconcile() {
+    setReconciling(true);
+    try {
+      const result = await adminReconcilePayments();
+      toast.success(
+        `Checked ${result.checked} pending payment(s): ${result.paid} confirmed, ${result.failed} failed, ${result.pending} still pending.`,
+      );
+      await router.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Reconciliation failed.");
+    } finally {
+      setReconciling(false);
+    }
+  }
+
   if (!data) return null;
 
   const goToPage = (page: number) =>
@@ -61,6 +83,9 @@ function TransactionsPage() {
             gateways.
           </p>
         </div>
+        <Button variant="outline" onClick={reconcile} disabled={reconciling}>
+          {reconciling ? "Reconciling…" : "Reconcile pending payments"}
+        </Button>
       </div>
 
       <div className="mt-6 overflow-x-auto border border-border">

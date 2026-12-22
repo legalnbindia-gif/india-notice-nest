@@ -155,7 +155,18 @@ export async function insertNotice(n: NewNotice): Promise<NoticeDoc> {
     titleTranslations: {},
     titleBackground: n.titleBackground ?? null,
   } as NoticeDoc;
-  await s.notices.insertOne(doc);
+  // The reference index is unique; a collision (vanishingly unlikely at 60 bits)
+  // gets a fresh reference instead of failing the user's submission.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await s.notices.insertOne(doc);
+      break;
+    } catch (error) {
+      const code = (error as { code?: number }).code;
+      if (code !== 11000 || attempt >= 3) throw error;
+      doc.reference = referenceGenerate();
+    }
+  }
   await invalidatePublicCache();
   return doc;
 }

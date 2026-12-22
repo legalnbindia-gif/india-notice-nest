@@ -23,6 +23,15 @@ describe("sessions", () => {
   });
 
   it("rejects a session issued for a different role", async () => {
+    const store = await getStore();
+    await store.admins.insertOne({
+      _id: "adm_1",
+      email: "adm1@example.com",
+      passwordHash: "salt:hash",
+      role: "super",
+      status: "active",
+      createdAt: new Date(),
+    });
     const token = await issueSession("admin", "adm_1");
     cookieJar[ADMIN_SESSION_COOKIE] = token;
     expect(await currentSessionId("user")).toBeNull();

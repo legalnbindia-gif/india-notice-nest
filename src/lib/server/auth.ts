@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { getCookie } from "@tanstack/react-start/server";
 import { SESSION_COOKIE, ADMIN_SESSION_COOKIE } from "./cookies";
 import { getStore } from "./store";
@@ -62,15 +62,31 @@ function newToken(): string {
   return randomBytes(32).toString("hex");
 }
 
+function credentialFingerprint(secret: string): string {
+  return createHash("sha256").update(secret).digest("hex");
+}
+
+/** Fingerprint of an admin's current credential; undefined when it can't be resolved. */
+async function adminCredential(subjectId: string): Promise<string | undefined> {
+  if (subjectId === ENV_ADMIN_ID) {
+    const env = envAdminCredentials();
+    return env ? credentialFingerprint(env.password) : undefined;
+  }
+  const admin = await (await getStore()).admins.findOne({ _id: subjectId });
+  return admin ? credentialFingerprint(admin.passwordHash) : undefined;
+}
+
 export async function issueSession(kind: "user" | "admin", subjectId: string): Promise<string> {
   const token = newToken();
   const store = await getStore();
   // Opportunistic cleanup of expired sessions.
   await store.sessions.deleteMany({ expiresAt: { $lt: new Date() } }).catch(() => undefined);
+  const credential = kind === "admin" ? await adminCredential(subjectId) : undefined;
   await store.sessions.insertOne({
     _id: token,
     kind,
     subjectId,
+    ...(credential ? { credential } : {}),
     createdAt: new Date(),
     expiresAt: new Date(Date.now() + SESSION_TTL_MS),
   });
@@ -99,6 +115,15 @@ export async function currentSessionId(kind: "user" | "admin"): Promise<string |
   if (!rec || rec.kind !== kind || rec.expiresAt.getTime() < Date.now()) {
     if (rec) await store.sessions.deleteOne({ _id: token });
     return null;
+  }
+  // An admin session is only valid for the credential it was issued under:
+  // rotating the password (env or database) revokes older sessions at once.
+  if (kind === "admin") {
+    const expected = await adminCredential(rec.subjectId);
+    if (!expected || rec.credential !== expected) {
+      await store.sessions.deleteOne({ _id: token });
+      return null;
+    }
   }
   return rec.subjectId;
 }

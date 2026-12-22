@@ -20,7 +20,12 @@ export const Route = createFileRoute("/filings/$noticeId")({
   head: ({ loaderData }) => ({
     meta: [
       { title: loaderData ? `${loaderData.notice.title} — Legal Notice Board` : "Notice — Legal Notice Board" },
-      { name: "robots", content: "noindex" },
+      // Only published notices are part of the public record; drafts, unpaid
+      // and rejected notices must never be indexed.
+      {
+        name: "robots",
+        content: loaderData?.notice.status === "published" ? "index,follow" : "noindex",
+      },
     ],
   }),
   component: FilingPage,

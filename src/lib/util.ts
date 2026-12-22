@@ -1,7 +1,15 @@
+import { randomBytes } from "node:crypto";
 import type { NoticeDoc, NoticeStatus } from "./server/dbTypes";
 
+// 12 base-32 characters ≈ 60 bits: a collision is negligible even at millions of
+// notices (the old 6-digit Math.random scheme collided at ~1,000).
+const REF_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
 export function referenceGenerate(): string {
-  return `LNB-2026-${String(Math.floor(100000 + Math.random() * 900000))}`;
+  const bytes = randomBytes(12);
+  let out = "";
+  for (const byte of bytes) out += REF_ALPHABET[byte % REF_ALPHABET.length];
+  return `LNB-${new Date().getUTCFullYear()}-${out}`;
 }
 
 export function newId(prefix: string): string {

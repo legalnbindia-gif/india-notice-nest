@@ -57,12 +57,22 @@ export async function failPayment(payment: PaymentDoc): Promise<void> {
  */
 export async function refundPayment(payment: PaymentDoc, note: string): Promise<void> {
   if (payment.status === "refunded") return;
-  if (payment.status !== "success") return;
+  if (payment.status !== "success" && payment.status !== "refund_pending") return;
 
   const mode = cashfreeModeForGateway(payment.gateway);
-  let refundId = `simrefund${randomUUID().replace(/-/g, "").slice(0, 20)}`;
+  // Persist the refund id BEFORE calling the gateway. If the process dies after
+  // Cashfree accepted the refund, a retry reuses the same refund_id (which
+  // Cashfree treats idempotently) instead of issuing a second refund.
+  const refundId =
+    payment.refundId ??
+    (mode
+      ? `refund${randomUUID().replace(/-/g, "").slice(0, 24)}`
+      : `simrefund${randomUUID().replace(/-/g, "").slice(0, 20)}`);
+  if (payment.status !== "refund_pending" || payment.refundId !== refundId) {
+    await updatePayment(payment._id, { status: "refund_pending", refundId });
+  }
+
   if (mode) {
-    refundId = `refund${randomUUID().replace(/-/g, "").slice(0, 24)}`;
     await createCashfreeRefund({
       orderId: payment.orderId,
       amount: payment.amount,

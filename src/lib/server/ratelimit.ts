@@ -3,9 +3,29 @@ import { getRedis } from "./redis";
 
 /**
  * Sliding-window rate limiting backed by Upstash Redis.
- * When Redis isn't configured it is a no-op, so local development still works.
+ * Without Redis (local development) it falls back to a process-local window:
+ * per-instance only, but auth endpoints still fail closed instead of open.
  */
 const limiters = new Map<string, Ratelimit>();
+const localHits = new Map<string, number[]>();
+let warnedAboutLocal = false;
+
+function localLimit(name: string, identifier: string, limit: number, windowSeconds: number): number {
+  if (!warnedAboutLocal) {
+    warnedAboutLocal = true;
+    console.warn("[rate-limit] Redis not configured; using process-local limits (per instance).");
+  }
+  const key = `${name}:${identifier}`;
+  const now = Date.now();
+  const cutoff = now - windowSeconds * 1000;
+  const hits = (localHits.get(key) ?? []).filter((at) => at > cutoff);
+  hits.push(now);
+  localHits.set(key, hits);
+  if (localHits.size > 5000) {
+    for (const [k, v] of localHits) if (!v.some((at) => at > cutoff)) localHits.delete(k);
+  }
+  return hits.length <= limit ? 0 : Math.ceil((hits[0]! + windowSeconds * 1000 - now) / 1000);
+}
 
 function limiter(name: string, limit: number, windowSeconds: number): Ratelimit | null {
   const redis = getRedis();
@@ -32,7 +52,13 @@ export async function enforceRateLimit(
   windowSeconds: number,
 ): Promise<void> {
   const rate = limiter(name, limit, windowSeconds);
-  if (!rate) return;
+  if (!rate) {
+    const retryAfter = localLimit(name, identifier, limit, windowSeconds);
+    if (retryAfter > 0) {
+      throw new Error(`Too many attempts. Please try again in ${retryAfter} seconds.`);
+    }
+    return;
+  }
   const { success, reset } = await rate.limit(identifier);
   if (!success) {
     const seconds = Math.max(1, Math.ceil((reset - Date.now()) / 1000));

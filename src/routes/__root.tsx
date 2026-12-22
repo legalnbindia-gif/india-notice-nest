@@ -3,6 +3,7 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  useLocation,
   useRouter,
   HeadContent,
   Scripts,
@@ -140,9 +141,15 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const location = useLocation();
 
   return (
     <QueryClientProvider client={queryClient}>
+      {/* React 19 hoists this into <head>; search params are intentionally dropped. */}
+      <link
+        rel="canonical"
+        href={`https://www.legalnoticeboard.com${location.pathname}`}
+      />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <ManagementProvider>
         {/* One provider for the whole app so every Tooltip works on every page. */}

@@ -449,6 +449,12 @@ export function RegistryHome({
               </Link>
             ) : null}
           </p>
+          {hasFilters && !exhausted && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Filters apply to the notices loaded so far. Choose “Load more notices” to search
+              further.
+            </p>
+          )}
           {items.length === 0 ? (
             <div className="py-12 text-center">
               <p className="font-serif text-xl text-muted-foreground">

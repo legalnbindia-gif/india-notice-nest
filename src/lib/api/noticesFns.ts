@@ -768,9 +768,11 @@ export const adminDecide = createServerFn({ method: "POST" })
         data.decision === "revision" ? "revision_requested" : "rejected";
 
       if (status === "rejected") {
+        // A previous rejection may have stopped after refund_pending; resume it
+        // with the same refund id rather than leaving money in limbo.
         const paid = await store.payments.findOne({
           noticeId: notice._id,
-          status: "success",
+          status: { $in: ["success", "refund_pending"] },
         });
         if (paid) await refundPayment(paid, `Rejected notice ${notice.reference}`);
       }
@@ -1144,6 +1146,39 @@ export const adminTransactions = createServerFn({ method: "GET" })
       })),
     };
   });
+
+/**
+ * Re-checks stale pending Cashfree payments against the gateway, so a lost
+ * webhook plus a closed browser tab can't leave a payment pending forever.
+ */
+export const adminReconcilePayments = createServerFn({ method: "POST" }).handler(async () => {
+  await requireAdminId();
+  const store = await getStore();
+  const cutoff = new Date(Date.now() - 10 * 60 * 1000);
+  const stale = await store.payments
+    .find({
+      status: "pending",
+      gateway: { $in: ["cashfree_test", "cashfree_prod"] },
+      createdAt: { $lt: cutoff },
+    })
+    .limit(50)
+    .toArray();
+
+  let paid = 0;
+  let failed = 0;
+  let pending = 0;
+  for (const payment of stale) {
+    try {
+      await verifyCashfreePayment(payment);
+      paid += 1;
+    } catch {
+      const refreshed = await store.payments.findOne({ _id: payment._id });
+      if (refreshed?.status === "failed") failed += 1;
+      else pending += 1;
+    }
+  }
+  return { checked: stale.length, paid, failed, pending };
+});
 
 /** Activity log, paginated and only loaded when the admin opens it. */
 export const adminActivity = createServerFn({ method: "GET" })

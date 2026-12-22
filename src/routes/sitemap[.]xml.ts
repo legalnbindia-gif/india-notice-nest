@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getRouterInstance } from "@tanstack/react-start";
 import { sitemapStaticPaths, sitemapXML, type SitemapEntry } from "@/lib/sitemap";
 
-const BASE_URL = "https://legalnoticeboard.com";
+// Canonical host: the apex domain redirects here.
+const BASE_URL = "https://www.legalnoticeboard.com";
 
 export const Route = createFileRoute("/sitemap.xml")({
   staticData: { sitemap: false },

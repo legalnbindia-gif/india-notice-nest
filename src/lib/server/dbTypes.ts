@@ -86,7 +86,7 @@ export type PaymentDoc = {
   noticeId: string;
   userId: string;
   amount: number;
-  status: "success" | "failed" | "pending" | "refunded";
+  status: "success" | "failed" | "pending" | "refund_pending" | "refunded";
   gateway: "cashfree_test" | "cashfree_prod" | "simulated";
   orderId: string;
   transactionId: string | null;
@@ -108,6 +108,9 @@ export type SessionDoc = {
   _id: string;
   kind: "user" | "admin";
   subjectId: string;
+  /** Admin sessions: hash of the credential they were issued under, so a
+   *  password rotation invalidates old sessions immediately. */
+  credential?: string;
   createdAt: Date;
   expiresAt: Date;
 };

@@ -48,7 +48,12 @@ function exprValue(doc: Record<string, unknown>, expr: unknown): unknown {
   return expr;
 }
 
-/** Minimal in-memory implementation of the aggregation stages the app uses. */
+/**
+ * Minimal in-memory implementation of the aggregation stages the app uses.
+ * Supported: $match, $sort, $limit, $count, $project and $group with $sum/$avg.
+ * Anything else throws, and the tests only exercise this fallback, so treat a
+ * green local suite as necessary but not sufficient for MongoDB behaviour.
+ */
 function aggregateRows(
   rows: Array<Record<string, unknown>>,
   pipeline: Record<string, unknown>[],
@@ -245,14 +250,17 @@ async function mongoCollections(): Promise<Collections> {
   // Query-shaped indexes; best effort so a cold start never fails on them.
   await Promise.allSettled([
     db.collection("notices").createIndex({ status: 1, publishedAt: -1 }),
-    db.collection("notices").createIndex({ reference: 1 }),
+    db.collection("notices").createIndex({ reference: 1 }, { unique: true }),
     db.collection("notices").createIndex({ ownerUserId: 1, submittedAt: -1 }),
     db.collection("notices").createIndex({ status: 1, submittedAt: -1 }),
     db.collection("notices").createIndex({ reviewedById: 1 }),
     db.collection("users").createIndex({ email: 1 }, { unique: true }),
     db.collection("admins").createIndex({ email: 1 }),
     db.collection("admins").createIndex({ username: 1 }, { sparse: true }),
-    db.collection("payments").createIndex({ orderId: 1 }),
+    // orderId identifies exactly one payment attempt (webhook + return verify both look it up).
+    db
+      .collection("payments")
+      .createIndex({ orderId: 1 }, { unique: true, partialFilterExpression: { orderId: { $type: "string" } } }),
     db.collection("payments").createIndex({ noticeId: 1, status: 1 }),
     db.collection("payments").createIndex({ userId: 1, createdAt: -1 }),
     db.collection("sessions").createIndex({ subjectId: 1 }),

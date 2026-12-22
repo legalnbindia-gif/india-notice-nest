@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cashfreeModeForGateway, cashfreeSecret } from "@/lib/server/cashfree";
 import { failPayment, markPaymentPaid } from "@/lib/server/payments";
-import { clientIp, enforceRateLimit } from "@/lib/server/ratelimit";
 import { getStore } from "@/lib/server/store";
 
 type CashfreeWebhook = {
@@ -25,12 +24,8 @@ export const Route = createFileRoute("/api/cashfree/webhook")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        try {
-          await enforceRateLimit("webhook", clientIp(request), 120, 60);
-        } catch {
-          return new Response("Too many requests", { status: 429 });
-        }
-
+        // No IP rate limit here: Cashfree egress IPs are shared, the signature
+        // check is the real authentication, and a 429 could drop a payment event.
         const raw = await request.text();
         if (raw.length > MAX_WEBHOOK_BYTES) {
           return new Response("Payload too large", { status: 413 });

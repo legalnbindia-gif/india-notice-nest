@@ -337,12 +337,38 @@ Recorded in `roadmap.md` under "SEO (planned, revisit before public launch)". Su
 
 ## 16. Open questions for a reviewer
 
-1. Is the notice `_id`/reference scheme (`HT-DEL-…`, `LNB-…`) suitable at 1M+ notices, given references are random 6-digit for user notices (collision risk at scale)?
+1. Is the notice `_id`/reference scheme (`HT-DEL-…`, `LNB-…`) suitable at 1M+ notices? User references are now 60-bit random values with a unique index (see section 17).
 2. Should the public list keep full translations (instant language switch) or fetch them per language on demand?
 3. Is the two-step approve→publish flow the right final model, or should approval publish immediately for some categories?
 4. Should the super admin be fully hidden from base admins in every surface (activity log, reviewer labels) or is the "superadmin" label acceptable?
 5. What retention policy should apply to notices, payments and the activity log?
 6. Are the legal documents (section 6.7) sufficient for a paid notice-publishing platform, or should counsel review them?
+
+---
+
+## 17. Post-review addendum (22 December 2026)
+
+An external review raised the points below. Each was checked against the code and
+either fixed or answered:
+
+| # | Finding | Resolution |
+|---|---|---|
+| 1 | Drafts publicly readable | Not reproducible: `getNoticeById` returns null unless published/owner/admin, the route throws 404, and the edge cache header only applies to HTTP 200. Verified live: anonymous request for a seeded draft returned 404 with no `Cache-Control`. |
+| 2 | 6-digit references collide; index not unique | Fixed: references are now 12 base-32 characters from `crypto.randomBytes` (~60 bits), the `reference` index is unique, and inserts retry once on a duplicate key. |
+| 3 | `payments.orderId` not unique | Fixed: unique index with a partial filter on string order ids (no duplicates existed). |
+| 4 | Refund and status update not atomic | Improved: the refund id is persisted with status `refund_pending` *before* the gateway call, and retries reuse it (Cashfree is idempotent per refund id). The admin rejection query resumes `refund_pending` payments. A Cashfree order whose DB write fails can still be orphaned; it takes no money and is documented here. |
+| 5 | Rate limiting fails open without Redis | Fixed: process-local sliding-window fallback, so auth endpoints fail closed per instance (with a startup warning). |
+| 6 | Password rotation doesn't revoke sessions | Fixed: admin sessions store a fingerprint of the credential; a changed env or database password invalidates them on the next request. |
+| 7 | Missing security headers / MFA | Headers added: HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and a production CSP. TOTP MFA is still a follow-up (larger UI + secret-storage change). |
+| 8 | Language preference vs SSR | Already handled: the preference is applied in `useEffect` after mount, so there is no hydration mismatch; only a brief default-language flash. |
+| 9 | Homepage filters only loaded rows | UI now states: “Filters apply to the notices loaded so far. Choose ‘Load more notices’ to search further.” Server-side filtering is the planned follow-up. |
+| 10 | Memory store is a subset | Documented in `db.ts`: supported stages are `$match`, `$sort`, `$limit`, `$count`, `$project`, `$group` with `$sum`/`$avg`; anything else throws. |
+| 11 | Email uniqueness case-sensitive | Already normalized: `createUser`, `createAdmin` and the lookups lowercase the email. |
+| 12 | Session TTL lag | Already handled: `currentSessionId` checks `expiresAt` on every request; the TTL index is only cleanup. |
+| 13 | `ssitemap.xml` typo, non-www sitemap | Fixed: the typo'd file is deleted, the sitemap uses `https://www.legalnoticeboard.com`, `robots.txt` advertises it, and every page renders a canonical link. |
+| 14 | Published pages noindex | Fixed per status: published notice pages are `index,follow` (others `noindex`), and listing pages beyond page 1 are `noindex,follow`. Notice pages are still excluded from the sitemap. |
+| 18 | Webhook rate limit can drop events | Fixed: the IP rate limit was removed from the webhook; the signature check is the authentication. |
+| 19 | No payment reconciliation | Added: an admin “Reconcile pending payments” action re-checks stale pending Cashfree payments against the gateway. |
 
 ---
 

@@ -37,7 +37,15 @@ export const Route = createFileRoute("/filings/")({
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "robots", content: loaderData ? "index,follow" : "noindex" },
+      // Paginated listings beyond page 1 are crawl-budget traps: follow, don't index.
+      {
+        name: "robots",
+        content: loaderData
+          ? loaderData.page > 1
+            ? "noindex,follow"
+            : "index,follow"
+          : "noindex",
+      },
     ],
   }),
   component: PublishedNotices,

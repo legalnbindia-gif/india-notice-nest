@@ -50,6 +50,40 @@ const visitMiddleware = createMiddleware().server(async ({ next, request }) => {
   return response;
 });
 
+// Baseline security headers on every response. The CSP is production-only so
+// Vite's dev tooling (HMR, inline preamble) keeps working locally.
+const securityHeadersMiddleware = createMiddleware().server(async ({ next }) => {
+  const result = await next();
+  const response = result instanceof Response ? result : result.response;
+  if (!(response instanceof Response)) return result;
+  const headers = new Headers(response.headers);
+  headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (process.env["NODE_ENV"] === "production") {
+    headers.set(
+      "Content-Security-Policy",
+      [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' https://sdk.cashfree.com",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob: https:",
+        "font-src 'self' data:",
+        "connect-src 'self' https:",
+        "frame-src https:",
+        "form-action 'self' https:",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "frame-ancestors 'none'",
+      ].join("; "),
+    );
+  }
+  const secured = new Response(response.body, { status: response.status, headers });
+  return result instanceof Response ? secured : { ...result, response: secured };
+});
+
 // Lets the CDN (Vercel) cache public pages for signed-out visitors.
 // Responses that carry a session cookie are never marked cacheable.
 const cacheHeadersMiddleware = createMiddleware().server(async ({ next, request }) => {
@@ -82,6 +116,7 @@ const cacheHeadersMiddleware = createMiddleware().server(async ({ next, request 
 // project did not intentionally replace it.
 export const startInstance = createStart(() => ({
   requestMiddleware: [
+    securityHeadersMiddleware,
     maintenanceMiddleware,
     errorMiddleware,
     csrfMiddleware,
