@@ -132,6 +132,7 @@ export interface FindBuilder<T> {
 export type UserCollection = {
   findOne(q: Record<string, unknown>): Promise<UserDoc | null>;
   insertOne(doc: UserDoc): Promise<unknown>;
+  countDocuments(q?: Record<string, unknown>): Promise<number>;
 };
 
 export type AdminCollection = {
@@ -158,6 +159,7 @@ export type NoticeCollection = {
   updateOne(q: Record<string, unknown>, patch: { $set: Partial<NoticeDoc> }): Promise<unknown>;
   deleteOne(q: Record<string, unknown>): Promise<unknown>;
   countDocuments(q?: Record<string, unknown>): Promise<number>;
+  aggregate(rows: Record<string, unknown>[]): Promise<Array<Record<string, unknown>>>;
 };
 
 export type PaymentCollection = {
@@ -166,6 +168,7 @@ export type PaymentCollection = {
   insertOne(doc: PaymentDoc): Promise<unknown>;
   updateOne(q: Record<string, unknown>, patch: { $set: Partial<PaymentDoc> }): Promise<unknown>;
   deleteMany(q: Record<string, unknown>): Promise<unknown>;
+  aggregate(rows: Record<string, unknown>[]): Promise<Array<Record<string, unknown>>>;
 };
 
 export type ActivityCollection = {

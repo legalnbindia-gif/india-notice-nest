@@ -24,6 +24,7 @@ export type Store = {
     findOne(q: Record<string, unknown>): Promise<UserDoc | null>;
     find(q?: Record<string, unknown>): { toArray(): Promise<UserDoc[]> };
     insertOne(doc: UserDoc): Promise<unknown>;
+    countDocuments(q?: Record<string, unknown>): Promise<number>;
   };
   admins: {
     findOne(q: Record<string, unknown>): Promise<AdminDoc | null>;
@@ -38,6 +39,7 @@ export type Store = {
     updateOne(q: Record<string, unknown>, patch: { $set: Partial<NoticeDoc> }): Promise<unknown>;
     deleteOne(q: Record<string, unknown>): Promise<unknown>;
     countDocuments(q?: Record<string, unknown>): Promise<number>;
+    aggregate(pipeline: Record<string, unknown>[]): Promise<Array<Record<string, unknown>>>;
   };
   payments: {
     findOne(q: Record<string, unknown>): Promise<PaymentDoc | null>;
@@ -45,6 +47,7 @@ export type Store = {
     insertOne(doc: PaymentDoc): Promise<unknown>;
     updateOne(q: Record<string, unknown>, patch: { $set: Partial<PaymentDoc> }): Promise<unknown>;
     deleteMany(q: Record<string, unknown>): Promise<unknown>;
+    aggregate(pipeline: Record<string, unknown>[]): Promise<Array<Record<string, unknown>>>;
   };
   activity: {
     find(q?: Record<string, unknown>): FindBuilder<ActivityDoc>;

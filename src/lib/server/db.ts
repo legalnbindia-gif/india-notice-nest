@@ -15,7 +15,10 @@ function matchesValue(value: unknown, condition: unknown): boolean {
     if ("$in" in c) return ((c["$in"] as unknown[]) ?? []).includes(value);
     if ("$nin" in c) return !((c["$nin"] as unknown[]) ?? []).includes(value);
     if ("$lt" in c) return (value as number) < (c["$lt"] as number);
+    if ("$lte" in c) return (value as number) <= (c["$lte"] as number);
     if ("$gt" in c) return (value as number) > (c["$gt"] as number);
+    if ("$gte" in c) return (value as number) >= (c["$gte"] as number);
+    if ("$ne" in c) return value !== c["$ne"];
     if ("$regex" in c) {
       const re = new RegExp(String(c["$regex"]), String(c["$options"] ?? ""));
       return re.test(String(value ?? ""));
@@ -31,6 +34,95 @@ function matchesQuery(doc: Record<string, unknown>, query: Record<string, unknow
     }
     return matchesValue(doc[key], value);
   });
+}
+
+/** Evaluates a tiny subset of aggregation expressions. */
+function exprValue(doc: Record<string, unknown>, expr: unknown): unknown {
+  if (typeof expr === "string" && expr.startsWith("$")) return doc[expr.slice(1)];
+  if (expr && typeof expr === "object" && !Array.isArray(expr)) {
+    const [op, arg] = Object.entries(expr as Record<string, unknown>)[0] ?? [];
+    if (op === "$subtract" && Array.isArray(arg)) {
+      return Number(exprValue(doc, arg[0])) - Number(exprValue(doc, arg[1]));
+    }
+  }
+  return expr;
+}
+
+/** Minimal in-memory implementation of the aggregation stages the app uses. */
+function aggregateRows(
+  rows: Array<Record<string, unknown>>,
+  pipeline: Record<string, unknown>[],
+): Array<Record<string, unknown>> {
+  let current = rows;
+  for (const stage of pipeline) {
+    const [op, arg] = Object.entries(stage)[0] ?? [];
+    if (!op) continue;
+
+    if (op === "$match") {
+      current = current.filter((row) => matchesQuery(row, arg as Record<string, unknown>));
+    } else if (op === "$sort") {
+      const spec = Object.entries(arg as Record<string, number>);
+      current = [...current].sort((a, b) => {
+        for (const [field, dir] of spec) {
+          const left = a[field] as number;
+          const right = b[field] as number;
+          if (left === right) continue;
+          return (left < right ? -1 : 1) * dir;
+        }
+        return 0;
+      });
+    } else if (op === "$limit") {
+      current = current.slice(0, Number(arg));
+    } else if (op === "$count") {
+      current = [{ [String(arg)]: current.length }];
+    } else if (op === "$project") {
+      const spec = arg as Record<string, unknown>;
+      current = current.map((row) => {
+        const out: Record<string, unknown> = {};
+        for (const [field, expr] of Object.entries(spec)) {
+          if (expr === 0 || expr === false) continue;
+          out[field] = expr === 1 || expr === true ? row[field] : exprValue(row, expr);
+        }
+        return out;
+      });
+    } else if (op === "$group") {
+      const spec = arg as Record<string, unknown>;
+      const accumulators = Object.entries(spec).filter(([field]) => field !== "_id");
+      const buckets = new Map<
+        string,
+        { id: unknown; sums: Map<string, number>; counts: Map<string, number>; ops: Map<string, string> }
+      >();
+      for (const row of current) {
+        const id = exprValue(row, spec["_id"]) ?? null;
+        const key = JSON.stringify(id);
+        let bucket = buckets.get(key);
+        if (!bucket) {
+          bucket = { id, sums: new Map(), counts: new Map(), ops: new Map() };
+          buckets.set(key, bucket);
+        }
+        for (const [field, accumulator] of accumulators) {
+          const [accOp, valueExpr] = Object.entries(accumulator as Record<string, unknown>)[0] ?? [];
+          if (!accOp) continue;
+          bucket.ops.set(field, accOp);
+          const value = Number(exprValue(row, valueExpr));
+          bucket.sums.set(field, (bucket.sums.get(field) ?? 0) + (Number.isFinite(value) ? value : 0));
+          bucket.counts.set(field, (bucket.counts.get(field) ?? 0) + 1);
+        }
+      }
+      current = [...buckets.values()].map((bucket) => {
+        const out: Record<string, unknown> = { _id: bucket.id };
+        for (const [field, accOp] of bucket.ops) {
+          const sum = bucket.sums.get(field) ?? 0;
+          const count = bucket.counts.get(field) ?? 0;
+          out[field] = accOp === "$avg" ? (count ? sum / count : 0) : sum;
+        }
+        return out;
+      });
+    } else {
+      throw new Error(`Unsupported aggregation stage: ${op}`);
+    }
+  }
+  return current;
 }
 
 /** Minimal Mongo-like collection over an array, used until MONGODB_URI is set. */
@@ -87,6 +179,12 @@ export class MemoryCollection<T extends AnyDoc> {
       Object.entries(query).every(([key, value]) => matchesValue(doc[key], value)),
     ).length;
   }
+  async aggregate(pipeline: Record<string, unknown>[]): Promise<Array<Record<string, unknown>>> {
+    return aggregateRows(
+      this.docs.map((doc) => ({ ...doc })),
+      pipeline,
+    );
+  }
   find(query: Record<string, unknown> = {}): FindBuilder<T> {
     const matches = this.docs.filter((d) => matchesQuery(d, query));
     let sorted = matches;
@@ -133,6 +231,9 @@ async function mongoCollections(): Promise<Collections> {
   const client = new MongoClient(process.env["MONGODB_URI"]!, {
     serverSelectionTimeoutMS: 4000,
     connectTimeoutMS: 4000,
+    // Serverless: many short-lived instances share a small free-tier connection cap.
+    maxPoolSize: 10,
+    minPoolSize: 0,
   });
   await client.connect();
   const db = client.db();
@@ -157,11 +258,30 @@ async function mongoCollections(): Promise<Collections> {
     db.collection("sessions").createIndex({ subjectId: 1 }),
     db.collection("activity").createIndex({ at: -1 }),
   ]);
+  const noticesRaw = db.collection<NoticeDoc>("notices");
+  const paymentsRaw = db.collection<PaymentDoc>("payments");
   return {
     users: db.collection<UserDoc>("users") as unknown as UserCollection,
     admins: db.collection<AdminDoc>("admins") as unknown as AdminCollection,
-    notices: db.collection<NoticeDoc>("notices") as unknown as NoticeCollection,
-    payments: db.collection<PaymentDoc>("payments") as unknown as PaymentCollection,
+    notices: {
+      findOne: (q) => noticesRaw.findOne(q as never),
+      find: (q) => noticesRaw.find(q as never) as never,
+      insertOne: (doc) => noticesRaw.insertOne(doc),
+      updateOne: (q, patch) => noticesRaw.updateOne(q as never, patch as never),
+      deleteOne: (q) => noticesRaw.deleteOne(q as never),
+      countDocuments: (q) => noticesRaw.countDocuments(q as never),
+      aggregate: async (pipeline) =>
+        (await noticesRaw.aggregate(pipeline as never).toArray()) as Array<Record<string, unknown>>,
+    },
+    payments: {
+      findOne: (q) => paymentsRaw.findOne(q as never),
+      find: (q) => paymentsRaw.find(q as never) as never,
+      insertOne: (doc) => paymentsRaw.insertOne(doc),
+      updateOne: (q, patch) => paymentsRaw.updateOne(q as never, patch as never),
+      deleteMany: (q) => paymentsRaw.deleteMany(q as never),
+      aggregate: async (pipeline) =>
+        (await paymentsRaw.aggregate(pipeline as never).toArray()) as Array<Record<string, unknown>>,
+    },
     activity: db.collection<ActivityDoc>("activity") as unknown as ActivityCollection,
     sessions: db.collection<SessionDoc>("sessions") as unknown as SessionCollection,
     settings: db.collection<SettingsDoc>("settings") as unknown as SettingsCollection,

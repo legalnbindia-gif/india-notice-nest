@@ -43,14 +43,10 @@ const csrfMiddleware = createCsrfMiddleware({
 });
 
 // Counts anonymous page visits (hashed visitor id, no raw IPs stored).
-// Analytics must never break a request, so failures are swallowed.
+// Deliberately not awaited: tracking must never add latency or break a request.
 const visitMiddleware = createMiddleware().server(async ({ next, request }) => {
   const response = await next();
-  try {
-    await recordVisit(request);
-  } catch {
-    /* ignore analytics failures */
-  }
+  void recordVisit(request).catch(() => undefined);
   return response;
 });
 

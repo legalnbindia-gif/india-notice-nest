@@ -1,9 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
-import { Search } from "lucide-react";
 import { SiteFooter, SiteMasthead } from "@/components/site/SiteFooter";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Pagination,
   PaginationContent,
@@ -24,18 +20,12 @@ const PAGE_SIZE = 25;
 
 export const Route = createFileRoute("/filings/")({
   staticData: { sitemap: true },
-  validateSearch: (s: Record<string, unknown>): { q?: string; page?: number } => ({
-    ...(typeof s["q"] === "string" && s["q"].trim() ? { q: s["q"].trim() } : {}),
-    ...(typeof s["page"] === "number" && s["page"] > 1 ? { page: s["page"] } : {}),
-  }),
-  loaderDeps: ({ search }) => ({ q: search.q ?? "", page: search.page ?? 1 }),
+  validateSearch: (s: Record<string, unknown>): { page?: number } =>
+    typeof s["page"] === "number" && s["page"] > 1 ? { page: s["page"] } : {},
+  loaderDeps: ({ search }) => ({ page: search.page ?? 1 }),
   loader: async ({ deps }) => {
     const page = await listPublicNotices({
-      data: {
-        search: deps.q || undefined,
-        offset: (deps.page - 1) * PAGE_SIZE,
-        limit: PAGE_SIZE,
-      },
+      data: { offset: (deps.page - 1) * PAGE_SIZE, limit: PAGE_SIZE },
     });
     return { notices: page.rows, total: page.total, page: deps.page };
   },
@@ -55,15 +45,8 @@ export const Route = createFileRoute("/filings/")({
 
 function PublishedNotices() {
   const { notices, total, page } = Route.useLoaderData();
-  const { q } = Route.useSearch();
   const navigate = useNavigate();
-  const [query, setQuery] = useState(q ?? "");
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
-  const onSearch = (e: FormEvent) => {
-    e.preventDefault();
-    navigate({ to: "/filings", search: query.trim() ? { q: query.trim() } : {}, replace: true });
-  };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -75,35 +58,9 @@ function PublishedNotices() {
           {total === 1 ? "" : "s"}
         </p>
 
-        <form onSubmit={onSearch} className="mt-6 flex max-w-xl gap-2" role="search">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search title, text or publisher"
-              aria-label="Search published notices"
-              maxLength={120}
-              className="pl-9"
-            />
-          </div>
-          <Button type="submit">Search</Button>
-        </form>
-
-        {q && (
-          <p className="mt-3 text-sm">
-            Results for “{q}” ·{" "}
-            <Link to="/filings" search={{}} className="text-primary underline">
-              clear
-            </Link>
-          </p>
-        )}
-
         <div className="mt-6 divide-y divide-border border border-border">
           {notices.length === 0 && (
-            <p className="p-6 text-sm text-muted-foreground">
-              No published notices match this search.
-            </p>
+            <p className="p-6 text-sm text-muted-foreground">No published notices yet.</p>
           )}
           {notices.map((n) => (
             <article key={n.id} className="bg-card p-5">
@@ -149,7 +106,7 @@ function PublishedNotices() {
                   onClick={(e) => {
                     e.preventDefault();
                     if (page > 1)
-                      navigate({ to: "/filings", search: { q, page: page - 1 } as never, replace: true });
+                      navigate({ to: "/filings", search: { page: page - 1 }, replace: true });
                   }}
                 />
               </PaginationItem>
@@ -168,7 +125,7 @@ function PublishedNotices() {
                   onClick={(e) => {
                     e.preventDefault();
                     if (page < pageCount)
-                      navigate({ to: "/filings", search: { q, page: page + 1 } as never, replace: true });
+                      navigate({ to: "/filings", search: { page: page + 1 }, replace: true });
                   }}
                 />
               </PaginationItem>

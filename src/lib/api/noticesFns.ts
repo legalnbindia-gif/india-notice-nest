@@ -633,7 +633,6 @@ export const listPublicNotices = createServerFn({ method: "GET" })
       d as {
         category?: string;
         state?: string;
-        search?: string;
         from?: string;
         to?: string;
         offset?: number;
@@ -644,7 +643,7 @@ export const listPublicNotices = createServerFn({ method: "GET" })
     const offset = Math.max(0, Math.floor(data.offset ?? 0));
     const limit = data.limit && data.limit > 0 ? Math.min(500, Math.floor(data.limit)) : 50;
     // One cache entry per page/filter combination instead of the whole registry.
-    const key = `lnb:public:list:${offset}:${limit}:${data.category ?? ""}:${data.state ?? ""}:${data.search ?? ""}:${data.from ?? ""}:${data.to ?? ""}`;
+    const key = `lnb:public:list:${offset}:${limit}:${data.category ?? ""}:${data.state ?? ""}:${data.from ?? ""}:${data.to ?? ""}`;
 
     return cacheGetOrSet(key, DEFAULT_CACHE_TTL_SECONDS, async () => {
       const store = await getStore();
@@ -660,14 +659,6 @@ export const listPublicNotices = createServerFn({ method: "GET" })
           range["$lte"] = to;
         }
         query["publishedAt"] = range;
-      }
-      if (data.search) {
-        const escaped = data.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        query["$or"] = [
-          { title: { $regex: escaped, $options: "i" } },
-          { body: { $regex: escaped, $options: "i" } },
-          { publisherName: { $regex: escaped, $options: "i" } },
-        ];
       }
 
       // Served by the { status, publishedAt } index: no full collection load.
@@ -890,105 +881,159 @@ export const adminPublishAllApproved = createServerFn({ method: "POST" }).handle
 export const adminDashboard = createServerFn({ method: "GET" }).handler(async () => {
   await requireAdminId();
   const store = await getStore();
-  const all = await store.notices.find({}).toArray();
-  const payments = await store.payments.find({}).toArray();
+  const now = new Date();
 
-  const users = await store.users.find({}).toArray();
-  const byStatus: Record<string, number> = {};
-  for (const n of all) byStatus[n.status] = (byStatus[n.status] ?? 0) + 1;
+  // Aggregations keep this O(admins/categories) instead of loading every notice.
+  const [
+    statusRows,
+    categoryRows,
+    stateRows,
+    kindRows,
+    publisherRows,
+    paymentRows,
+    upcomingRows,
+    avgRows,
+    userCount,
+  ] = await Promise.all([
+    store.notices.aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }]),
+    store.notices.aggregate([{ $group: { _id: "$category", n: { $sum: 1 } } }]),
+    store.notices.aggregate([{ $group: { _id: "$state", n: { $sum: 1 } } }]),
+    store.notices.aggregate([{ $group: { _id: "$kind", n: { $sum: 1 } } }]),
+    store.notices.aggregate([
+      { $group: { _id: "$publisherName", n: { $sum: 1 } } },
+      { $sort: { n: -1 } },
+      { $limit: 6 },
+    ]),
+    store.payments.aggregate([
+      {
+        $group: {
+          _id: { gateway: "$gateway", status: "$status" },
+          n: { $sum: 1 },
+          amount: { $sum: "$amount" },
+        },
+      },
+    ]),
+    store.notices.aggregate([
+      { $match: { status: "published", objectionEndDate: { $gte: now } } },
+      { $sort: { objectionEndDate: 1 } },
+      { $limit: 8 },
+    ]),
+    store.notices.aggregate([
+      { $match: { publishedAt: { $ne: null } } },
+      { $project: { delta: { $subtract: ["$publishedAt", "$submittedAt"] } } },
+      { $group: { _id: null, avg: { $avg: "$delta" } } },
+    ]),
+    store.users.countDocuments({}),
+  ]);
 
-  const successful = payments.filter((p) => p.status === "success");
-  const revenue = successful.reduce((s, p) => s + p.amount, 0);
-  const successRate = payments.length ? Math.round((successful.length / payments.length) * 100) : 0;
+  const toCounts = (rows: Array<Record<string, unknown>>) =>
+    Object.fromEntries(rows.map((row) => [String(row["_id"]), Number(row["n"] ?? 0)]));
+  const byStatus = toCounts(statusRows);
+  const byCategory = toCounts(categoryRows);
+  const byState = toCounts(stateRows);
+  const byKind = toCounts(kindRows);
+  const noticeCount = Object.values(byStatus).reduce((sum, n) => sum + n, 0);
 
-  const lastPublished = all
-    .map((n) => n.publishedAt)
-    .filter((d): d is Date => d !== null)
-    .reduce<Date | null>((max, d) => (!max || d > max ? d : max), null);
-
-  // Test and live money must never be added together.
-  const gatewayStats = (gateway: string) => {
-    const rows = payments.filter((p) => p.gateway === gateway);
-    const won = rows.filter((p) => p.status === "success");
-    return {
-      revenue: won.reduce((s, p) => s + p.amount, 0),
-      attempts: rows.length,
-      successful: won.length,
-      failed: rows.filter((p) => p.status === "failed").length,
+  // Payments, split per gateway so test and live money never mix.
+  let revenue = 0;
+  let attempts = 0;
+  let successful = 0;
+  let failed = 0;
+  const gatewayTotals = new Map<
+    string,
+    { revenue: number; attempts: number; successful: number; failed: number }
+  >();
+  for (const row of paymentRows) {
+    const id = row["_id"] as { gateway?: string; status?: string } | null;
+    const key = id?.gateway ?? "simulated";
+    const status = id?.status ?? "pending";
+    const n = Number(row["n"] ?? 0);
+    const amount = Number(row["amount"] ?? 0);
+    const stat = gatewayTotals.get(key) ?? {
+      revenue: 0,
+      attempts: 0,
+      successful: 0,
+      failed: 0,
     };
-  };
+    stat.attempts += n;
+    attempts += n;
+    if (status === "success") {
+      stat.revenue += amount;
+      stat.successful += n;
+      revenue += amount;
+      successful += n;
+    }
+    if (status === "failed") {
+      stat.failed += n;
+      failed += n;
+    }
+    gatewayTotals.set(key, stat);
+  }
+  const successRate = attempts ? Math.round((successful / attempts) * 100) : 0;
   const byGateway = [
     { key: "cashfree_prod", label: "Live" },
     { key: "cashfree_test", label: "Test" },
     { key: "simulated", label: "Simulated" },
-  ].map((g) => ({ ...g, ...gatewayStats(g.key) }));
+  ].map((g) => ({
+    ...g,
+    ...(gatewayTotals.get(g.key) ?? { revenue: 0, attempts: 0, successful: 0, failed: 0 }),
+  }));
 
-  const byCategory: Record<string, number> = {};
-  const byState: Record<string, number> = {};
-  const byKind: Record<string, number> = {};
-  const byPublisher: Record<string, number> = {};
-  for (const n of all) {
-    byCategory[n.category] = (byCategory[n.category] ?? 0) + 1;
-    byState[n.state] = (byState[n.state] ?? 0) + 1;
-    byKind[n.kind] = (byKind[n.kind] ?? 0) + 1;
-    byPublisher[n.publisherName] = (byPublisher[n.publisherName] ?? 0) + 1;
-  }
-
-  const now = Date.now();
-  const twelveWeeks: { weekStart: string; count: number }[] = [];
+  // 12-week publication trend: 12 indexed counts instead of loading everything.
+  const weekRanges: Array<{ start: Date; end: Date }> = [];
   for (let i = 11; i >= 0; i--) {
-    const start = new Date(now - i * 7 * 24 * 60 * 60 * 1000);
+    const start = new Date(Date.now() - i * 7 * 24 * 60 * 60 * 1000);
     start.setHours(0, 0, 0, 0);
-    const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
-    const count = all.filter((n) => n.publishedAt && n.publishedAt >= start && n.publishedAt < end).length;
-    twelveWeeks.push({ weekStart: start.toISOString().slice(0, 10), count });
+    weekRanges.push({ start, end: new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000) });
   }
-
-  const publishedWithObjection = all.filter(
-    (n) => n.status === "published" && n.objectionEndDate,
+  const weekCounts = await Promise.all(
+    weekRanges.map(({ start, end }) =>
+      store.notices.countDocuments({
+        status: "published",
+        publishedAt: { $gte: start, $lt: end },
+      }),
+    ),
   );
-  const upcomingObjections = publishedWithObjection
-    .filter((n) => n.objectionEndDate! >= new Date())
-    .sort((a, b) => a.objectionEndDate!.getTime() - b.objectionEndDate!.getTime())
-    .slice(0, 8)
-    .map((n) => ({
-      id: n._id,
-      reference: n.reference,
-      ends: n.objectionEndDate!.toISOString(),
-    }));
+  const twelveWeeks = weekRanges.map(({ start }, index) => ({
+    weekStart: start.toISOString().slice(0, 10),
+    count: weekCounts[index] ?? 0,
+  }));
 
-  const submittedToPublished = all
-    .filter((n) => n.publishedAt)
-    .map((n) => n.publishedAt!.getTime() - n.submittedAt.getTime());
-  const avgHours = submittedToPublished.length
-    ? Math.round(
-        submittedToPublished.reduce((s, ms) => s + ms, 0) /
-          submittedToPublished.length /
-          (1000 * 60 * 60),
-      )
-    : 0;
+  const upcomingObjections = upcomingRows.map((row) => ({
+    id: String(row["_id"]),
+    reference: String(row["reference"]),
+    ends: (row["objectionEndDate"] as Date).toISOString(),
+  }));
 
-  const topPublishers = Object.entries(byPublisher)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 6)
-    .map(([name, count]) => ({ name, count }));
+  const avgHours = Math.round(Number(avgRows[0]?.["avg"] ?? 0) / (1000 * 60 * 60));
+
+  const topPublishers = publisherRows.map((row) => ({
+    name: String(row["_id"]),
+    count: Number(row["n"] ?? 0),
+  }));
+
+  const latest = await store.notices
+    .find({ status: "published" })
+    .sort("publishedAt", -1)
+    .limit(1)
+    .toArray();
 
   return {
     totals: {
-      notices: all.length,
+      notices: noticeCount,
       pendingReview: byStatus["pending_review"] ?? 0,
       approved: byStatus["approved"] ?? 0,
       pendingPayment: byStatus["pending_payment"] ?? 0,
       published: byStatus["published"] ?? 0,
       revisionRequested: byStatus["revision_requested"] ?? 0,
       rejected: byStatus["rejected"] ?? 0,
-      users: users.length,
+      users: userCount,
     },
     payments: {
       revenue,
-      attempts: payments.length,
-      successful: successful.length,
-      failed: payments.filter((p) => p.status === "failed").length,
+      attempts,
+      successful,
+      failed,
       successRate,
       byGateway,
     },
@@ -999,7 +1044,7 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
     upcomingObjections,
     avgSubmissionToPublicationHours: avgHours,
     topPublishers,
-    lastPublishedAt: lastPublished?.toISOString() ?? null,
+    lastPublishedAt: latest[0]?.publishedAt?.toISOString() ?? null,
   };
 });
 
