@@ -5,6 +5,7 @@ import {
   Loader2,
   Newspaper,
   Search,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -384,6 +385,12 @@ export function RegistryHome({
                 <SelectItem value="30">Last 30 days</SelectItem>
               </SelectContent>
             </Select>
+            <Button asChild variant="outline" className="h-10">
+              <Link to="/advanced-search">
+                <SlidersHorizontal />
+                Advanced search
+              </Link>
+            </Button>
             <Button asChild className="h-10">
               <Link to="/post-a-notice">Post a notice · ₹{NOTICE_PRICE_INR}</Link>
             </Button>
