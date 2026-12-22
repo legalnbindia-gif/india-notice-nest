@@ -1,18 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { SiteFooter, SiteMasthead } from "@/components/site/SiteFooter";
 import { publicStats } from "@/lib/api/noticesFns";
 
 const TITLE = "About — Legal Notice Board";
 const DESCRIPTION =
-  "Legal Notice Board publishes legal public notices online: cheaper and easier to retrieve than newspaper notices. See how many notices are in our public record.";
+  "Legal Notice Board keeps a permanent, searchable digital record of legal public notices alongside newspaper publication. See the record, the languages and who reviews notices.";
+
+const LANGUAGES =
+  "English, Hindi, Marathi, Urdu, Telugu, Gujarati, Bengali, Kannada, Punjabi and Tamil";
 
 const WHY = [
   ["Cost", "Per line, per edition, plus agency fees", "A flat ₹100 per notice, ₹300 with an image"],
-  ["Time to publish", "Days, depending on the edition", "Submitted online in minutes, then reviewed"],
-  ["Finding it later", "Clippings, PDFs, or a trip to the archive", "Permanent, searchable page with a stable link"],
-  ["Language", "Whatever the edition prints", "Readable in 10 Indian languages"],
-  ["Corrections", "Re-book and pay again", "Correction or retraction on the same record"],
-  ["Proof", "A physical copy", "A shareable link with the publication date"],
+  ["Finding it later", "Clippings, PDFs, or a trip to the archive", "A permanent, searchable page with a stable link"],
+  ["Reading it", "Whatever language the edition prints", `${LANGUAGES}; the original text governs`],
+  ["Corrections", "Re-book and pay again", "A correction or retraction appended to the same record"],
+  ["Discovery", "Not searchable across editions", "Search by reference, category, state or date"],
+  ["Alongside the paper", "The clipping remains the legal proof where a newspaper is required", "A dated digital record you can keep, share and cite"],
 ] as const;
 
 export const Route = createFileRoute("/about")({
@@ -31,6 +35,15 @@ export const Route = createFileRoute("/about")({
   component: AboutPage,
 });
 
+/** A value we must supply before launch. Yellow, so it cannot ship unnoticed. */
+function Slot({ children }: { children: ReactNode }) {
+  return (
+    <mark className="bg-yellow-200 px-1 font-medium text-yellow-950">
+      [{children}]
+    </mark>
+  );
+}
+
 function AboutPage() {
   const { publishedNotices } = Route.useLoaderData();
 
@@ -45,9 +58,9 @@ function AboutPage() {
           Public notices, kept on the record.
         </h1>
         <p className="mt-4 max-w-2xl leading-relaxed text-muted-foreground">
-          Legal Notice Board is a permanent, searchable home for legal public notices in India.
-          Notices that would otherwise live in a single newspaper edition are published here with
-          a stable link, a publication date and a readable copy in ten languages.
+          Legal Notice Board is a permanent, searchable record of legal public notices in India.
+          Where the law requires a newspaper, publish there; keep the record here too. We are a
+          complement to newspaper publication, not a substitute for it.
         </p>
 
         <section className="mt-8 border-y border-border py-8">
@@ -58,23 +71,26 @@ function AboutPage() {
             {publishedNotices.toLocaleString("en-IN")}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            notices held, published and readable · live count from the registry cache
+            notices published and readable since <Slot>launch month</Slot>
           </p>
         </section>
 
         <section className="mt-10">
-          <h2 className="font-serif text-2xl font-semibold">Why publish with us</h2>
+          <h2 className="font-serif text-2xl font-semibold">
+            What the newspaper cannot do for you
+          </h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            A newspaper notice is printed once and then hard to find. A notice here stays put,
-            costs less, and can be read by anyone with the link.
+            Newspaper publication and a permanent record solve different problems. One carries
+            legal weight where the statute demands it; the other makes the notice findable after
+            the edition is gone.
           </p>
           <div className="mt-5 overflow-x-auto border border-border">
             <table className="w-full text-left text-sm">
               <thead className="bg-secondary/60 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-4 py-2 font-medium"> </th>
-                  <th className="px-4 py-2 font-medium">Traditional newspaper</th>
-                  <th className="px-4 py-2 font-medium">Legal Notice Board</th>
+                  <th className="px-4 py-2 font-medium">Printed newspaper</th>
+                  <th className="px-4 py-2 font-medium">This record</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -99,10 +115,15 @@ function AboutPage() {
               Notice Board does not replace that requirement today.
             </p>
             <p className="mt-3">
-              With the Digital India initiative, public records and government services are moving
-              online, and digital publication is the direction of travel. We are building for that
-              transition: a permanent, verifiable digital record that can sit alongside newspaper
-              publication, and eventually serve as the primary record.
+              What the record does today: it keeps the notice's original text, a publication date
+              and a stable link; it makes the notice searchable by reference, category, state and
+              date; and it offers {LANGUAGES} reading copies, with the original text governing.
+              Where the law requires a newspaper, the two can run together.
+            </p>
+            <p className="mt-3 text-muted-foreground">
+              With the Digital India initiative, public records are moving online. We are built
+              for that direction, but we are not waiting for it: the record is useful alongside
+              the newspaper now.
             </p>
             <p className="mt-3 text-muted-foreground">
               This page is general information, not legal advice. For whether a notice must be
@@ -112,17 +133,54 @@ function AboutPage() {
         </section>
 
         <section className="mt-10">
+          <h2 className="font-serif text-2xl font-semibold">What we promise about the record</h2>
+          <ul className="mt-3 grid max-w-2xl list-disc gap-2 pl-5 text-sm leading-relaxed text-muted-foreground">
+            <li>
+              The original text is kept as submitted. Translations never replace it, and the
+              original governs if they differ.
+            </li>
+            <li>
+              Corrections and retractions are appended to the same record, never silently
+              rewritten.
+            </li>
+            <li>
+              Every entry has a stable link that outlives the news cycle of the edition it came
+              from.
+            </li>
+            <li>
+              Taking your record with you: <Slot>export policy</Slot>. If the foundation ever
+              winds down: <Slot>archival or continuity arrangement</Slot>.
+            </li>
+          </ul>
+        </section>
+
+        <section className="mt-10">
           <h2 className="font-serif text-2xl font-semibold">Who runs it</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            Legal Notice Board is operated by Raghavy Foundation. Notices are reviewed before
-            they enter the public record, and every entry keeps its original text alongside any
-            translations.
-          </p>
+          <div className="mt-3 grid max-w-2xl gap-3 text-sm leading-relaxed text-muted-foreground">
+            <p>
+              Legal Notice Board is operated by <strong className="text-foreground">Raghavy
+              Foundation</strong>, a <Slot>registered trust / Section 8 company</Slot>,
+              registration no. <Slot>registration number</Slot>, registered at{" "}
+              <Slot>registered address</Slot>.
+            </p>
+            <p>
+              Notices are reviewed before publication by <Slot>reviewer name(s)</Slot>,
+              advocate(s) enrolled <Slot>enrollment number(s)</Slot>, against{" "}
+              <Slot>the review standard applied</Slot>.
+            </p>
+            <p>
+              Write to{" "}
+              <a href="mailto:contact@raghavy.com" className="underline underline-offset-2 hover:text-foreground">
+                contact@raghavy.com
+              </a>{" "}
+              or <Slot>phone</Slot>; we reply within <Slot>response time</Slot>.
+            </p>
+          </div>
         </section>
 
         <div className="mt-10 flex flex-wrap gap-3">
           <Link
-            to="/filings"
+            to="/"
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             Browse the record

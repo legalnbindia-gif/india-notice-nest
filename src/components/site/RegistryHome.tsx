@@ -5,7 +5,6 @@ import {
   Loader2,
   Newspaper,
   Search,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -385,12 +384,6 @@ export function RegistryHome({
                 <SelectItem value="30">Last 30 days</SelectItem>
               </SelectContent>
             </Select>
-            <Button asChild variant="outline" className="h-10">
-              <Link to="/filings">
-                <SlidersHorizontal />
-                Advanced search
-              </Link>
-            </Button>
             <Button asChild className="h-10">
               <Link to="/post-a-notice">Post a notice · ₹{NOTICE_PRICE_INR}</Link>
             </Button>
@@ -439,9 +432,6 @@ export function RegistryHome({
                   ? "Live notices from the public record, followed by fictional reference samples."
                   : "Demo · Fictional reference notices, including simulated newspaper-sourced entries."}
             </span>
-            <Link to="/filings" className="text-primary underline-offset-2 hover:underline">
-              View all published notices
-            </Link>
           </p>
           {hasFilters && !exhausted && (
             <p className="mt-2 text-xs text-muted-foreground">
@@ -486,7 +476,7 @@ export function RegistryHome({
                           </Link>
                         ) : (
                           <Link
-                            to="/filings"
+                            to="/"
                             className="font-mono text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                           >
                             {notice.id}

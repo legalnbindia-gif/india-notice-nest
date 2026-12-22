@@ -38,7 +38,7 @@ export function PortalHeader({
           )}
           {showAdvancedSearch && (
             <Button asChild variant="outline" size="sm">
-              <Link to="/filings">Advanced search</Link>
+              <Link to="/">Advanced search</Link>
             </Button>
           )}
           {showPostButton && (
