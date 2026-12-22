@@ -21,6 +21,7 @@ import {
 } from "../server/store";
 import { verifyPassword } from "../server/auth";
 import { enforceRateLimit } from "../server/ratelimit";
+import { sendWelcomeEmail } from "../server/email";
 
 export type SessionUser = { id: string; email: string; name: string };
 export type SessionAdmin = {
@@ -102,6 +103,7 @@ export const signupUser = createServerFn({ method: "POST" })
     const token = await issueSession("user", user._id);
     setCookie(SESSION_COOKIE, token, cookieOptions());
     await logActivity(user._id, "signup", `New account: ${email}`);
+    await sendWelcomeEmail(user);
     return { id: user._id, email: user.email, name: user.name } satisfies SessionUser;
   });
 

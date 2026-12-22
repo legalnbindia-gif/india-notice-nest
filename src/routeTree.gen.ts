@@ -28,6 +28,7 @@ import { Route as AdminInsightsRouteImport } from './routes/admin_.insights'
 import { Route as AdminLoginRouteImport } from './routes/admin_.login'
 import { Route as AdminTeamRouteImport } from './routes/admin_.team'
 import { Route as AdminTransactionsRouteImport } from './routes/admin_.transactions'
+import { Route as AdminUsersRouteImport } from './routes/admin_.users'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as DemoAdvancedSearchRouteImport } from './routes/demo_.advanced-search'
@@ -135,6 +136,11 @@ const AdminTransactionsRoute = AdminTransactionsRouteImport.update({
   path: '/admin/transactions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminUsersRoute = AdminUsersRouteImport.update({
+  id: '/admin_/users',
+  path: '/admin/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BlogIndexRoute = BlogIndexRouteImport.update({
   id: '/blog/',
   path: '/blog/',
@@ -211,6 +217,7 @@ export interface FileRoutesByFullPath {
   '/admin/login': typeof AdminLoginRoute
   '/admin/team': typeof AdminTeamRoute
   '/admin/transactions': typeof AdminTransactionsRoute
+  '/admin/users': typeof AdminUsersRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/demo/advanced-search': typeof DemoAdvancedSearchRoute
   '/filings/$noticeId': typeof FilingsNoticeIdRoute
@@ -243,6 +250,7 @@ export interface FileRoutesByTo {
   '/admin/login': typeof AdminLoginRoute
   '/admin/team': typeof AdminTeamRoute
   '/admin/transactions': typeof AdminTransactionsRoute
+  '/admin/users': typeof AdminUsersRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/demo/advanced-search': typeof DemoAdvancedSearchRoute
   '/filings/$noticeId': typeof FilingsNoticeIdRoute
@@ -276,6 +284,7 @@ export interface FileRoutesById {
   '/admin_/login': typeof AdminLoginRoute
   '/admin_/team': typeof AdminTeamRoute
   '/admin_/transactions': typeof AdminTransactionsRoute
+  '/admin_/users': typeof AdminUsersRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/demo_/advanced-search': typeof DemoAdvancedSearchRoute
   '/filings/$noticeId': typeof FilingsNoticeIdRoute
@@ -310,6 +319,7 @@ export interface FileRouteTypes {
     | '/admin/login'
     | '/admin/team'
     | '/admin/transactions'
+    | '/admin/users'
     | '/blog/$slug'
     | '/demo/advanced-search'
     | '/filings/$noticeId'
@@ -342,6 +352,7 @@ export interface FileRouteTypes {
     | '/admin/login'
     | '/admin/team'
     | '/admin/transactions'
+    | '/admin/users'
     | '/blog/$slug'
     | '/demo/advanced-search'
     | '/filings/$noticeId'
@@ -374,6 +385,7 @@ export interface FileRouteTypes {
     | '/admin_/login'
     | '/admin_/team'
     | '/admin_/transactions'
+    | '/admin_/users'
     | '/blog/$slug'
     | '/demo_/advanced-search'
     | '/filings/$noticeId'
@@ -407,6 +419,7 @@ export interface RootRouteChildren {
   AdminLoginRoute: typeof AdminLoginRoute
   AdminTeamRoute: typeof AdminTeamRoute
   AdminTransactionsRoute: typeof AdminTransactionsRoute
+  AdminUsersRoute: typeof AdminUsersRoute
   BlogSlugRoute: typeof BlogSlugRoute
   DemoAdvancedSearchRoute: typeof DemoAdvancedSearchRoute
   FilingsNoticeIdRoute: typeof FilingsNoticeIdRoute
@@ -555,6 +568,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminTransactionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin_/users': {
+      id: '/admin_/users'
+      path: '/admin/users'
+      fullPath: '/admin/users'
+      preLoaderRoute: typeof AdminUsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/blog/': {
       id: '/blog/'
       path: '/blog'
@@ -655,6 +675,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminLoginRoute: AdminLoginRoute,
   AdminTeamRoute: AdminTeamRoute,
   AdminTransactionsRoute: AdminTransactionsRoute,
+  AdminUsersRoute: AdminUsersRoute,
   BlogSlugRoute: BlogSlugRoute,
   DemoAdvancedSearchRoute: DemoAdvancedSearchRoute,
   FilingsNoticeIdRoute: FilingsNoticeIdRoute,

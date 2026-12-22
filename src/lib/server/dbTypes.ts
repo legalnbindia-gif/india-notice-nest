@@ -94,6 +94,8 @@ export type PaymentDoc = {
   /** Set when the payment has been refunded. */
   refundId?: string | null;
   refundedAt?: Date | null;
+  /** Set after a payment-reminder email, so it is never sent twice. */
+  reminderSentAt?: Date | null;
 };
 
 export type ActivityDoc = {
@@ -134,6 +136,7 @@ export interface FindBuilder<T> {
 
 export type UserCollection = {
   findOne(q: Record<string, unknown>): Promise<UserDoc | null>;
+  find(q?: Record<string, unknown>): FindBuilder<UserDoc>;
   insertOne(doc: UserDoc): Promise<unknown>;
   countDocuments(q?: Record<string, unknown>): Promise<number>;
 };

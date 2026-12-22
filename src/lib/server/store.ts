@@ -22,7 +22,7 @@ export async function invalidatePublicCache(): Promise<void> {
 export type Store = {
   users: {
     findOne(q: Record<string, unknown>): Promise<UserDoc | null>;
-    find(q?: Record<string, unknown>): { toArray(): Promise<UserDoc[]> };
+    find(q?: Record<string, unknown>): FindBuilder<UserDoc>;
     insertOne(doc: UserDoc): Promise<unknown>;
     countDocuments(q?: Record<string, unknown>): Promise<number>;
   };
@@ -219,7 +219,23 @@ export async function listNotices(filter: NoticeFilter = {}): Promise<NoticeDoc[
 }
 
 export async function listNoticesByOwner(userId: string): Promise<NoticeDoc[]> {
+  await pruneStaleDrafts();
   return listNotices({ ownerUserId: userId });
+}
+
+/** Abandoned drafts are removed after 90 days (checked at most once an hour). */
+export const DRAFT_MAX_AGE_DAYS = 90;
+let lastDraftPruneAt = 0;
+
+export async function pruneStaleDrafts(now = Date.now()): Promise<number> {
+  if (now - lastDraftPruneAt < 60 * 60 * 1000) return 0;
+  lastDraftPruneAt = now;
+  const s = await getStore();
+  const cutoff = new Date(now - DRAFT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000);
+  const stale = await s.notices.find({ status: "draft", updatedAt: { $lt: cutoff } }).toArray();
+  for (const notice of stale) await s.notices.deleteOne({ _id: notice._id });
+  if (stale.length > 0) await invalidatePublicCache();
+  return stale.length;
 }
 
 export async function listPublishedNotices(): Promise<NoticeDoc[]> {

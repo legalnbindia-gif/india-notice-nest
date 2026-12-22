@@ -1,5 +1,10 @@
 import type { PaymentDoc } from "./dbTypes";
-import { findNotice, logActivity, updateNotice, updatePayment } from "./store";
+import { findNotice, getStore, logActivity, updateNotice, updatePayment } from "./store";
+import {
+  sendPaymentFailedEmail,
+  sendPaymentReceiptEmail,
+  sendRefundProcessedEmail,
+} from "./email";
 import { translateNoticeBody } from "./translate";
 import {
   cashfreeModeForGateway,
@@ -43,11 +48,19 @@ export async function markPaymentPaid(
     "payment_success",
     `${payment.orderId} · ₹${payment.amount}${notice ? "" : " (notice no longer exists)"}`,
   );
+
+  const user = await (await getStore()).users.findOne({ _id: payment.userId });
+  if (user) await sendPaymentReceiptEmail(user, notice, payment);
 }
 
 export async function failPayment(payment: PaymentDoc): Promise<void> {
   if (payment.status !== "pending") return;
   await updatePayment(payment._id, { status: "failed" });
+  const [notice, user] = await Promise.all([
+    findNotice(payment.noticeId),
+    (await getStore()).users.findOne({ _id: payment.userId }),
+  ]);
+  if (notice && user) await sendPaymentFailedEmail(user, notice, payment);
 }
 
 /**
@@ -84,6 +97,14 @@ export async function refundPayment(payment: PaymentDoc, note: string): Promise<
 
   await updatePayment(payment._id, { status: "refunded", refundId, refundedAt: new Date() });
   await logActivity("system", "payment_refunded", `${payment.orderId} · ₹${payment.amount}`);
+
+  const [notice, user] = await Promise.all([
+    findNotice(payment.noticeId),
+    (await getStore()).users.findOne({ _id: payment.userId }),
+  ]);
+  if (notice && user) {
+    await sendRefundProcessedEmail(user, notice, { ...payment, refundId });
+  }
 }
 
 /**

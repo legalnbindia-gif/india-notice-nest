@@ -11,7 +11,11 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 import { getCurrentAdmin } from "@/lib/api/authFns";
-import { adminReconcilePayments, adminTransactions } from "@/lib/api/noticesFns";
+import {
+  adminReconcilePayments,
+  adminSendPaymentReminders,
+  adminTransactions,
+} from "@/lib/api/noticesFns";
 import { formatIstDateTime } from "@/lib/util";
 
 const STATUS_STYLES: Record<string, string> = {
@@ -52,6 +56,20 @@ function TransactionsPage() {
   const navigate = Route.useNavigate();
   const router = useRouter();
   const [reconciling, setReconciling] = useState(false);
+  const [reminding, setReminding] = useState(false);
+
+  async function remind() {
+    setReminding(true);
+    try {
+      const result = await adminSendPaymentReminders();
+      toast.success(`Reminders sent: ${result.sent} of ${result.checked} unpaid payment(s).`);
+      await router.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not send reminders.");
+    } finally {
+      setReminding(false);
+    }
+  }
 
   async function reconcile() {
     setReconciling(true);
@@ -83,9 +101,14 @@ function TransactionsPage() {
             gateways.
           </p>
         </div>
-        <Button variant="outline" onClick={reconcile} disabled={reconciling}>
-          {reconciling ? "Reconciling…" : "Reconcile pending payments"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={remind} disabled={reminding}>
+            {reminding ? "Sending…" : "Send payment reminders"}
+          </Button>
+          <Button variant="outline" onClick={reconcile} disabled={reconciling}>
+            {reconciling ? "Reconciling…" : "Reconcile pending payments"}
+          </Button>
+        </div>
       </div>
 
       <div className="mt-6 overflow-x-auto border border-border">

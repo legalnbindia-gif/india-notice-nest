@@ -40,6 +40,9 @@ export function ManagementLayout({
               <Link to="/admin/transactions" activeProps={{ className: "font-semibold text-primary" }}>
                 Transactions
               </Link>
+              <Link to="/admin/users" activeProps={{ className: "font-semibold text-primary" }}>
+                Users
+              </Link>
               <Link to="/admin/insights" activeProps={{ className: "font-semibold text-primary" }}>
                 Insights
               </Link>

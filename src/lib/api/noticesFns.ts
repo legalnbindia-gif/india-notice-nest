@@ -16,6 +16,8 @@ import {
   listPublishedByOwner,
   listPublishedNotices,
   logActivity,
+  pruneStaleDrafts,
+  updatePayment,
   updateNotice,
   updateNotices,
   invalidatePublicCache,
@@ -27,6 +29,11 @@ import { cashfreeConfigured, createCashfreeOrder, type CashfreeMode } from "../s
 import type { AdminDoc, NoticeDoc, NoticeStatus } from "../server/dbTypes";
 import { cacheGet, cacheGetOrSet, cacheSet, DEFAULT_CACHE_TTL_SECONDS } from "../server/cache";
 import { markPaymentPaid, refundPayment, verifyCashfreePayment } from "../server/payments";
+import {
+  sendNoticeReceivedEmail,
+  sendNoticeStatusEmail,
+  sendPaymentReminderEmail,
+} from "../server/email";
 import { translateNoticeBody } from "../server/translate";
 import { acquireLock, releaseLock } from "../server/lock";
 import { readVisitStats } from "../server/visits";
@@ -209,6 +216,7 @@ export const submitNotice = createServerFn({ method: "POST" })
           }
         }
         await logActivity(userId, "notice_resubmitted", `${existing.reference} · ${data.title}`);
+        await sendNoticeReceivedEmail(user, existing, false);
         return {
           id: existing._id,
           reference: existing.reference,
@@ -220,6 +228,7 @@ export const submitNotice = createServerFn({ method: "POST" })
 
       await updateNotice(existing._id, { ...fields, status: "pending_payment", amount });
       await logActivity(userId, "notice_submitted", `${existing.reference} · ${data.title}`);
+      await sendNoticeReceivedEmail(user, existing, true);
       return {
         id: existing._id,
         reference: existing.reference,
@@ -243,6 +252,7 @@ export const submitNotice = createServerFn({ method: "POST" })
     } as never);
 
     await logActivity(userId, "notice_submitted", `${reference} · ${data.title}`);
+    await sendNoticeReceivedEmail(user, notice, true);
     return {
       id: notice._id,
       reference,
@@ -262,6 +272,7 @@ export const saveDraft = createServerFn({ method: "POST" })
   .validator((d: unknown) => d as DraftInput)
   .handler(async ({ data }) => {
     const userId = await requireUserId();
+    await pruneStaleDrafts();
     const store = await getStore();
     const user = await store.users.findOne({ _id: userId });
     if (!user) throw new Error("Please log in again.");
@@ -729,6 +740,15 @@ export const adminDecide = createServerFn({ method: "POST" })
       const notice = await findNotice(data.noticeId);
       if (!notice) throw new Error("Notice not found.");
 
+      const notifyOwner = async (
+        status: "approved" | "published" | "revision_requested" | "rejected",
+        reason: string | null,
+        refunded = false,
+      ) => {
+        const owner = await store.users.findOne({ _id: notice.ownerUserId });
+        if (owner) await sendNoticeStatusEmail(owner, notice, status, reason, refunded);
+      };
+
       if (data.decision === "approve") {
         if (notice.status !== "pending_review") {
           throw new Error("Only notices awaiting review can be approved.");
@@ -740,6 +760,7 @@ export const adminDecide = createServerFn({ method: "POST" })
         }
         await updateNotice(notice._id, { status: "approved", reason: null, ...reviewer });
         await logActivity(adminId, "notice_approved", `${notice.reference} approved by ${reviewerName}`);
+        await notifyOwner("approved", null);
         return { status: "approved" as const };
       }
 
@@ -756,6 +777,7 @@ export const adminDecide = createServerFn({ method: "POST" })
           ...reviewer,
         });
         await logActivity(adminId, "notice_published", `${notice.reference} published`);
+        await notifyOwner("published", null);
         return { status: "published" as const };
       }
 
@@ -767,6 +789,7 @@ export const adminDecide = createServerFn({ method: "POST" })
       const status: NoticeStatus =
         data.decision === "revision" ? "revision_requested" : "rejected";
 
+      let refunded = false;
       if (status === "rejected") {
         // A previous rejection may have stopped after refund_pending; resume it
         // with the same refund id rather than leaving money in limbo.
@@ -774,7 +797,10 @@ export const adminDecide = createServerFn({ method: "POST" })
           noticeId: notice._id,
           status: { $in: ["success", "refund_pending"] },
         });
-        if (paid) await refundPayment(paid, `Rejected notice ${notice.reference}`);
+        if (paid) {
+          await refundPayment(paid, `Rejected notice ${notice.reference}`);
+          refunded = true;
+        }
       }
 
       await updateNotice(notice._id, {
@@ -787,6 +813,7 @@ export const adminDecide = createServerFn({ method: "POST" })
         `notice_${status}`,
         `${notice.reference} · ${data.reason.slice(0, 80)} (by ${reviewerName})`,
       );
+      await notifyOwner(status, data.reason.trim(), refunded);
       return { status };
     } finally {
       await releaseLock(lockName, lock);
@@ -1178,6 +1205,118 @@ export const adminReconcilePayments = createServerFn({ method: "POST" }).handler
     }
   }
   return { checked: stale.length, paid, failed, pending };
+});
+
+/** Registered users, paginated and searchable by email or name. */
+export const adminUsers = createServerFn({ method: "GET" })
+  .validator((d: unknown) => d as { page?: number; search?: string })
+  .handler(async ({ data }) => {
+    await requireAdminId();
+    const store = await getStore();
+    const search = (data.search ?? "").trim();
+    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const query: Record<string, unknown> = search
+      ? {
+          $or: [
+            { email: { $regex: escaped, $options: "i" } },
+            { name: { $regex: escaped, $options: "i" } },
+          ],
+        }
+      : {};
+
+    const pageSize = 25;
+    const total = await store.users.countDocuments(query);
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(Math.max(1, Math.floor(data.page ?? 1)), pageCount);
+    const users = await store.users
+      .find(query)
+      .sort("createdAt", -1)
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .toArray();
+
+    const rows = await Promise.all(
+      users.map(async (u) => {
+        const [notices, drafts, published] = await Promise.all([
+          store.notices.countDocuments({ ownerUserId: u._id }),
+          store.notices.countDocuments({ ownerUserId: u._id, status: "draft" }),
+          store.notices.countDocuments({ ownerUserId: u._id, status: "published" }),
+        ]);
+        return {
+          id: u._id,
+          email: u.email,
+          name: u.name,
+          createdAt: u.createdAt.toISOString(),
+          notices,
+          drafts,
+          published,
+        };
+      }),
+    );
+    return { rows, total, page, pageCount };
+  });
+
+/** One user with every notice (drafts included) and their payments. */
+export const adminUserDetail = createServerFn({ method: "GET" })
+  .validator((d: unknown) => d as { id: string })
+  .handler(async ({ data }) => {
+    await requireAdminId();
+    const store = await getStore();
+    const user = await store.users.findOne({ _id: data.id });
+    if (!user) throw new Error("User not found.");
+    const [notices, payments] = await Promise.all([
+      listNotices({ ownerUserId: user._id }),
+      listPayments({ userId: user._id }),
+    ]);
+    return {
+      user: {
+        id: user._id,
+        email: user.email,
+        name: user.name,
+        createdAt: user.createdAt.toISOString(),
+      },
+      notices: notices.map((n) => toPublic(n, true)),
+      payments: payments.map((p) => ({
+        id: p._id,
+        orderId: p.orderId,
+        amount: p.amount,
+        status: p.status,
+        gateway: p.gateway,
+        createdAt: p.createdAt.toISOString(),
+      })),
+    };
+  });
+
+/**
+ * Emails a payment reminder for unpaid Cashfree payments older than 48 hours.
+ * Each payment is marked so a reminder is never sent twice.
+ */
+export const adminSendPaymentReminders = createServerFn({ method: "POST" }).handler(async () => {
+  await requireAdminId();
+  const store = await getStore();
+  const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
+  const pending = await store.payments
+    .find({
+      status: "pending",
+      gateway: { $in: ["cashfree_test", "cashfree_prod"] },
+      createdAt: { $lt: cutoff },
+      reminderSentAt: { $in: [null, undefined] },
+    })
+    .limit(25)
+    .toArray();
+
+  let sent = 0;
+  for (const payment of pending) {
+    const [notice, user] = await Promise.all([
+      findNotice(payment.noticeId),
+      store.users.findOne({ _id: payment.userId }),
+    ]);
+    if (!notice || !user) continue;
+    await sendPaymentReminderEmail(user, notice, payment);
+    await updatePayment(payment._id, { reminderSentAt: new Date() });
+    sent += 1;
+  }
+  return { checked: pending.length, sent };
 });
 
 /** Activity log, paginated and only loaded when the admin opens it. */

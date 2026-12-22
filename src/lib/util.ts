@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import type { NoticeDoc, NoticeStatus } from "./server/dbTypes";
 
 // 12 base-32 characters ≈ 60 bits: a collision is negligible even at millions of
@@ -6,7 +5,9 @@ import type { NoticeDoc, NoticeStatus } from "./server/dbTypes";
 const REF_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 export function referenceGenerate(): string {
-  const bytes = randomBytes(12);
+  // Web Crypto works in both the browser and Node, so this shared module stays
+  // client-safe (a node:crypto import here breaks the client bundle).
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(12));
   let out = "";
   for (const byte of bytes) out += REF_ALPHABET[byte % REF_ALPHABET.length];
   return `LNB-${new Date().getUTCFullYear()}-${out}`;
