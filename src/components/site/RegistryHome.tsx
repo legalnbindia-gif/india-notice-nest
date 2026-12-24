@@ -527,7 +527,17 @@ export function RegistryHome({
                                 : undefined
                             }
                           >
-                            {display.title}
+                            {notice.real ? (
+                              <Link
+                                to="/filings/$noticeId"
+                                params={{ noticeId: notice.id }}
+                                className="underline-offset-2 hover:underline"
+                              >
+                                {display.title}
+                              </Link>
+                            ) : (
+                              display.title
+                            )}
                           </h3>
                           <p className="mt-1.5 break-words font-serif text-[15px] leading-relaxed text-foreground/85">
                             {display.text}

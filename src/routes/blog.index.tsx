@@ -36,6 +36,7 @@ function BlogIndex() {
             <article key={post.slug} className="py-6">
               <p className="font-mono text-[11px] text-muted-foreground">
                 {formatIstLong(new Date(`${post.date}T12:00:00+05:30`))}
+                {post.section ? ` · ${post.section}` : ""}
               </p>
               <h2 className="mt-1 font-serif text-2xl font-semibold">
                 <Link to="/blog/$slug" params={{ slug: post.slug }} className="hover:underline">
