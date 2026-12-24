@@ -21,6 +21,7 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as UsernameNoticeIdRouteImport } from './routes/$username.$noticeId'
 import { Route as AdminActivityRouteImport } from './routes/admin_.activity'
 import { Route as AdminApprovalsRouteImport } from './routes/admin_.approvals'
 import { Route as AdminApprovedRouteImport } from './routes/admin_.approved'
@@ -96,6 +97,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UsernameNoticeIdRoute = UsernameNoticeIdRouteImport.update({
+  id: '/$username/$noticeId',
+  path: '/$username/$noticeId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminActivityRoute = AdminActivityRouteImport.update({
@@ -192,6 +198,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/$username/$noticeId': typeof UsernameNoticeIdRoute
   '/admin/activity': typeof AdminActivityRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/approved': typeof AdminApprovedRoute
@@ -222,6 +229,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/$username/$noticeId': typeof UsernameNoticeIdRoute
   '/admin/activity': typeof AdminActivityRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/approved': typeof AdminApprovedRoute
@@ -253,6 +261,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/$username/$noticeId': typeof UsernameNoticeIdRoute
   '/admin_/activity': typeof AdminActivityRoute
   '/admin_/approvals': typeof AdminApprovalsRoute
   '/admin_/approved': typeof AdminApprovedRoute
@@ -285,6 +294,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/sitemap.xml'
     | '/terms'
+    | '/$username/$noticeId'
     | '/admin/activity'
     | '/admin/approvals'
     | '/admin/approved'
@@ -315,6 +325,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/sitemap.xml'
     | '/terms'
+    | '/$username/$noticeId'
     | '/admin/activity'
     | '/admin/approvals'
     | '/admin/approved'
@@ -345,6 +356,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/sitemap.xml'
     | '/terms'
+    | '/$username/$noticeId'
     | '/admin_/activity'
     | '/admin_/approvals'
     | '/admin_/approved'
@@ -376,6 +388,7 @@ export interface RootRouteChildren {
   SignupRoute: typeof SignupRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsRoute: typeof TermsRoute
+  UsernameNoticeIdRoute: typeof UsernameNoticeIdRoute
   AdminActivityRoute: typeof AdminActivityRoute
   AdminApprovalsRoute: typeof AdminApprovalsRoute
   AdminApprovedRoute: typeof AdminApprovedRoute
@@ -478,6 +491,13 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$username/$noticeId': {
+      id: '/$username/$noticeId'
+      path: '/$username/$noticeId'
+      fullPath: '/$username/$noticeId'
+      preLoaderRoute: typeof UsernameNoticeIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin_/activity': {
@@ -608,6 +628,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignupRoute: SignupRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsRoute: TermsRoute,
+  UsernameNoticeIdRoute: UsernameNoticeIdRoute,
   AdminActivityRoute: AdminActivityRoute,
   AdminApprovalsRoute: AdminApprovalsRoute,
   AdminApprovedRoute: AdminApprovedRoute,

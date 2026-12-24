@@ -1,16 +1,38 @@
 import type { NoticeDoc, NoticeStatus } from "./server/dbTypes";
 
-// 12 base-32 characters ≈ 60 bits: a collision is negligible even at millions of
-// notices (the old 6-digit Math.random scheme collided at ~1,000).
-const REF_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+/** URL-safe lowercase token for city and publisher names in references. */
+export function slugifySegment(value: string, fallback: string): string {
+  const slug = value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || fallback;
+}
 
-export function referenceGenerate(): string {
-  // Web Crypto works in both the browser and Node, so this shared module stays
-  // client-safe (a node:crypto import here breaks the client bundle).
-  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(12));
-  let out = "";
-  for (const byte of bytes) out += REF_ALPHABET[byte % REF_ALPHABET.length];
-  return `LNB-${new Date().getUTCFullYear()}-${out}`;
+export function publisherSlug(name: string): string {
+  return slugifySegment(name, "publisher");
+}
+
+export type ReferenceParts = {
+  city: string;
+  date: Date;
+  username: string;
+  phone: string;
+};
+
+/**
+ * Human-readable notice reference:
+ * LNB-{city}-{yyyymmdd}-{username}-{last 6 digits of phone}.
+ */
+export function referenceGenerate(parts: ReferenceParts): string {
+  const city = slugifySegment(parts.city, "india");
+  const username = slugifySegment(parts.username, "user");
+  const ymd = istDateKey(parts.date).replace(/-/g, "");
+  const digits = parts.phone.replace(/\D/g, "");
+  const suffix = digits.slice(-6).padStart(6, "0");
+  return `LNB-${city}-${ymd}-${username}-${suffix}`;
 }
 
 export function newId(prefix: string): string {

@@ -158,6 +158,28 @@ async function adminDisplayName(adminId: string): Promise<string> {
   return admin?.username ?? admin?.email ?? adminId;
 }
 
+const referenceBase = (fields: {
+  city: string;
+  publisherName: string;
+  phone: string;
+}, date: Date) =>
+  referenceGenerate({
+    city: fields.city,
+    date,
+    username: fields.publisherName,
+    phone: fields.phone,
+  });
+
+/** Finds an unused reference, appending -2, -3 … only on a same-day collision. */
+async function uniqueReference(base: string, excludeId?: string): Promise<string> {
+  for (let i = 1; i <= 20; i++) {
+    const candidate = i === 1 ? base : `${base}-${i}`;
+    const existing = await findNoticeByReference(candidate);
+    if (!existing || existing._id === excludeId) return candidate;
+  }
+  return `${base}-${Date.now().toString(36)}`;
+}
+
 export const submitNotice = createServerFn({ method: "POST" })
   .validator((d: unknown) => d as SubmitNoticeInput)
   .handler(async ({ data }) => {
@@ -226,19 +248,25 @@ export const submitNotice = createServerFn({ method: "POST" })
         };
       }
 
-      await updateNotice(existing._id, { ...fields, status: "pending_payment", amount });
-      await logActivity(userId, "notice_submitted", `${existing.reference} · ${data.title}`);
-      await sendNoticeReceivedEmail(user, existing, true);
+      // An unpaid draft/notice can be edited, so its human-readable reference
+      // follows the final city, publisher and phone on submission.
+      const reference = await uniqueReference(
+        referenceBase(fields, existing.submittedAt),
+        existing._id,
+      );
+      await updateNotice(existing._id, { ...fields, reference, status: "pending_payment", amount });
+      await logActivity(userId, "notice_submitted", `${reference} · ${data.title}`);
+      await sendNoticeReceivedEmail(user, { ...existing, ...fields, reference }, true);
       return {
         id: existing._id,
-        reference: existing.reference,
+        reference,
         amount,
         liveAmount: liveNoticeAmount(Boolean(data.imageUrl)),
         needsPayment: true,
       };
     }
 
-    const reference = referenceGenerate();
+    const reference = await uniqueReference(referenceBase(fields, new Date()));
     const notice = await insertNotice({
       reference,
       ownerUserId: userId,
@@ -311,8 +339,9 @@ export const saveDraft = createServerFn({ method: "POST" })
       return { id: existing._id };
     }
 
+    const reference = await uniqueReference(referenceBase(fields, new Date()));
     const notice = await insertNotice({
-      reference: referenceGenerate(),
+      reference,
       ownerUserId: userId,
       ...fields,
       status: "draft",
@@ -517,7 +546,12 @@ export const createLinkedNotice = createServerFn({ method: "POST" })
     if (!prev || prev.ownerUserId !== userId) throw new Error("Original notice not found.");
     if (prev.status !== "published") throw new Error("Only published notices can be corrected or retracted.");
 
-    const reference = referenceGenerate();
+    const reference = await uniqueReference(
+      referenceBase(
+        { city: prev.city, publisherName: prev.publisherName, phone: prev.phone },
+        new Date(),
+      ),
+    );
     const notice = await insertNotice({
       reference,
       ownerUserId: userId,
@@ -628,7 +662,8 @@ export const getNoticeById = createServerFn({ method: "GET" })
       if (cached) return cached;
     }
 
-    const n = await findNotice(data.id);
+    let n = await findNotice(data.id);
+    if (!n) n = await findNoticeByReference(data.id);
     if (!n) return null;
     if (n.status !== "published" && n.ownerUserId !== viewerUserId && !isAdmin) return null;
     const notice = toPublic(n, n.ownerUserId === viewerUserId || isAdmin);

@@ -23,7 +23,7 @@ import { SiteFooter } from "@/components/site/SiteFooter";
 import { TAXONOMY_GROUPS } from "@/lib/notice-taxonomy";
 import { NoticeTranslation } from "@/components/site/NoticeTranslation";
 import { INDIAN_STATES } from "@/lib/notices";
-import { optimizedImageUrl, readableTextColor } from "@/lib/util";
+import { optimizedImageUrl, publisherSlug, readableTextColor } from "@/lib/util";
 import {
   LANGUAGE_OPTIONS,
   NOTICE_PRICE_INR,
@@ -146,7 +146,7 @@ function toRegistryItem(n: NoticePublic, today: string, position: number): Regis
       city: n.city,
     },
     index: -1 - position,
-    id: n.id,
+    id: n.reference,
     daysAgo,
     real: true,
     imageUrl: n.imageUrl,
@@ -475,8 +475,11 @@ export function RegistryHome({
                         <span className="font-semibold text-primary">{notice.category}</span>
                         {notice.real ? (
                           <Link
-                            to="/filings/$noticeId"
-                            params={{ noticeId: notice.id }}
+                            to="/$username/$noticeId"
+                            params={{
+                              username: publisherSlug(notice.publisher.name),
+                              noticeId: notice.id,
+                            }}
                             className="font-mono text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                           >
                             {notice.id}
@@ -529,8 +532,11 @@ export function RegistryHome({
                           >
                             {notice.real ? (
                               <Link
-                                to="/filings/$noticeId"
-                                params={{ noticeId: notice.id }}
+                                to="/$username/$noticeId"
+                                params={{
+                                  username: publisherSlug(notice.publisher.name),
+                                  noticeId: notice.id,
+                                }}
                                 className="underline-offset-2 hover:underline"
                               >
                                 {display.title}

@@ -1,6 +1,6 @@
 import type { ActivityDoc, AdminDoc, FindBuilder, NoticeDoc, NoticeStatus, PaymentDoc, SessionDoc, SettingsDoc, UserDoc } from "./dbTypes";
 import { getCollections } from "./db";
-import { newId, referenceGenerate } from "../util";
+import { newId } from "../util";
 import { cacheDeleteByPrefix } from "./cache";
 
 /** Activity log retention: prune to the newest 100 once it reaches 500. */
@@ -156,16 +156,21 @@ export async function insertNotice(n: NewNotice): Promise<NoticeDoc> {
     titleTranslations: {},
     titleBackground: n.titleBackground ?? null,
   } as NoticeDoc;
-  // The reference index is unique; a collision (vanishingly unlikely at 60 bits)
-  // gets a fresh reference instead of failing the user's submission.
+  // The reference index is unique. If two notices of the same publisher share
+  // a day, city and phone suffix, add a small counter instead of failing.
+  const baseReference = doc.reference;
   for (let attempt = 0; ; attempt++) {
     try {
       await s.notices.insertOne(doc);
       break;
     } catch (error) {
       const code = (error as { code?: number }).code;
-      if (code !== 11000 || attempt >= 3) throw error;
-      doc.reference = referenceGenerate();
+      if (code !== 11000) throw error;
+      if (attempt >= 20) {
+        await invalidatePublicCache();
+        throw error;
+      }
+      doc.reference = `${baseReference}-${attempt + 2}`;
     }
   }
   await invalidatePublicCache();
@@ -277,5 +282,3 @@ export async function listActivity(limit = 20): Promise<ActivityDoc[]> {
   const s = await getStore();
   return s.activity.find({}).sort("at", -1).limit(limit).toArray();
 }
-
-export { referenceGenerate };
