@@ -1,21 +1,70 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { SiteFooter, SiteMasthead } from "@/components/site/SiteFooter";
-import { getBlogPost, type BlogBlock } from "@/lib/blog";
-import { formatIstLong } from "@/lib/util";
+
+import { JournalArticle } from "@/components/site/journal/JournalArticle";
+import { getBlogPost } from "@/lib/blog";
+import { getJournalCategory, getJournalEntry } from "@/lib/journal";
+
+const SITE_URL = "https://www.legalnoticeboard.com";
 
 export const Route = createFileRoute("/blog/$slug")({
   staticData: { sitemap: false },
   loader: ({ params }) => {
     const post = getBlogPost(params.slug);
-    if (!post) throw notFound();
+    if (!post || !getJournalEntry(post.slug)) throw notFound();
     return { post };
   },
   head: ({ loaderData }) => {
     if (!loaderData) {
-      return { meta: [{ title: "Post not found — Legal Notice Board" }, { name: "robots", content: "noindex" }] };
+      return {
+        meta: [
+          { title: "Post not found — Legal Notice Board" },
+          { name: "robots", content: "noindex" },
+        ],
+      };
     }
     const { post } = loaderData;
+    const entry = getJournalEntry(post.slug);
     const title = `${post.title} — Legal Notice Board`;
+    const url = `${SITE_URL}/blog/${post.slug}`;
+    const authorName =
+      !post.author || post.author === "Legal Notice Board"
+        ? "Legal Notice Board"
+        : `${post.author}, Legal Notice Board`;
+    const schema = entry
+      ? [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            headline: post.title,
+            description: post.description,
+            datePublished: post.date,
+            dateModified: "2026-12-22",
+            author: {
+              "@type": "Organization",
+              name: authorName,
+            },
+            publisher: { "@type": "Organization", name: "Legal Notice Board" },
+            mainEntityOfPage: url,
+            keywords: entry.meta.keywords,
+            articleSection: getJournalCategory(entry).name,
+            timeRequired: `PT${entry.readMinutes}M`,
+          },
+          ...(entry.faq.length > 0
+            ? [
+                {
+                  "@context": "https://schema.org",
+                  "@type": "FAQPage",
+                  mainEntity: entry.faq.map((item) => ({
+                    "@type": "Question",
+                    name: item.question,
+                    acceptedAnswer: { "@type": "Answer", text: item.answer },
+                  })),
+                },
+              ]
+            : []),
+        ]
+      : [];
+
     return {
       meta: [
         { title },
@@ -23,20 +72,36 @@ export const Route = createFileRoute("/blog/$slug")({
         { property: "og:title", content: title },
         { property: "og:description", content: post.description },
         { property: "og:type", content: "article" },
+        { property: "og:url", content: url },
         { name: "twitter:card", content: "summary" },
       ],
+      ...(schema.length > 0
+        ? {
+            scripts: [
+              {
+                type: "application/ld+json",
+                children: JSON.stringify(schema),
+              },
+            ],
+          }
+        : {}),
     };
   },
   notFoundComponent: () => (
-    <div className="min-h-screen bg-background">
-      <SiteMasthead />
-      <main className="mx-auto max-w-2xl px-4 py-24 text-center">
-        <h1 className="font-serif text-4xl font-semibold">Post not found</h1>
-        <p className="mt-3 text-muted-foreground">That article doesn't exist.</p>
-        <Link to="/blog" className="mt-6 inline-block text-primary underline">
-          Back to the blog
-        </Link>
-      </main>
+    <div className="journal" data-theme="paper">
+      <div className="wrap">
+        <header className="ahead">
+          <div className="cat">The Notice Journal</div>
+          <h1>Guide not found</h1>
+          <p className="adek">
+            That guide doesn't exist in the journal. Head back to the library to browse every
+            section.
+          </p>
+        </header>
+        <p style={{ marginTop: 24 }}>
+          <Link to="/blog">← Back to the library</Link>
+        </p>
+      </div>
     </div>
   ),
   component: BlogPostPage,
@@ -44,95 +109,20 @@ export const Route = createFileRoute("/blog/$slug")({
 
 function BlogPostPage() {
   const { post } = Route.useLoaderData();
-  return (
-    <div className="min-h-screen bg-background text-foreground">
-      <SiteMasthead />
-      <main className="mx-auto max-w-3xl px-4 py-10">
-        <Link to="/blog" className="text-xs text-muted-foreground hover:text-foreground">
-          ← All articles
-        </Link>
-        <article className="mt-4 border border-foreground/80 bg-card px-6 py-10 sm:px-10">
-          <p className="font-mono text-[11px] text-muted-foreground">
-            {formatIstLong(new Date(`${post.date}T12:00:00+05:30`))} · {post.author}
-          </p>
-          <h1 className="mt-3 font-serif text-3xl font-semibold leading-tight sm:text-4xl">
-            {post.title}
-          </h1>
-          <div className="mt-6 space-y-5 font-serif text-lg leading-relaxed text-foreground/90">
-            {post.paragraphs?.map((paragraph, index) => (
-              <p key={index}>{paragraph}</p>
-            ))}
-            {post.blocks?.map((block, index) => (
-              <BlogBlockView key={index} block={block} />
-            ))}
-          </div>
-          {post.faq && post.faq.length > 0 && (
-            <section className="mt-10 border-t-2 border-foreground pt-4">
-              <h2 className="font-serif text-2xl font-semibold">Questions, answered</h2>
-              {post.faq.map((entry) => (
-                <details key={entry.question} className="border-b border-border py-3">
-                  <summary className="cursor-pointer font-serif text-lg font-semibold">
-                    {entry.question}
-                  </summary>
-                  <p className="mt-2 text-foreground/80">{entry.answer}</p>
-                </details>
-              ))}
-            </section>
-          )}
-        </article>
-      </main>
-      <SiteFooter />
-    </div>
-  );
-}
+  const navigate = Route.useNavigate();
+  const entry = getJournalEntry(post.slug);
+  if (!entry) return null;
 
-function BlogBlockView({ block }: { block: BlogBlock }) {
-  if (block.type === "p") return <p>{block.text}</p>;
-  if (block.type === "h") {
-    return (
-      <h2 className="pt-4 font-serif text-2xl font-semibold leading-snug">{block.text}</h2>
-    );
-  }
-  if (block.type === "ul" || block.type === "ol") {
-    const List = block.type === "ul" ? "ul" : "ol";
-    return (
-      <List className={block.type === "ul" ? "list-disc space-y-2 pl-6" : "list-decimal space-y-2 pl-6"}>
-        {block.items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </List>
-    );
-  }
-  if (block.type === "table") {
-    return (
-      <div className="overflow-x-auto">
-        <table className="w-full border-y-2 border-foreground text-left text-base">
-          <thead>
-            <tr>
-              {block.head.map((cell) => (
-                <th
-                  key={cell}
-                  className="px-3 py-2 font-mono text-[10px] uppercase tracking-wide text-muted-foreground"
-                >
-                  {cell}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {block.rows.map((row, rowIndex) => (
-              <tr key={rowIndex} className="border-t border-border">
-                {row.map((cell, cellIndex) => (
-                  <td key={cellIndex} className="px-3 py-2 align-top">
-                    {cell}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-  return <p className="border-y border-border py-3 italic text-muted-foreground">{block.text}</p>;
+  return (
+    <JournalArticle
+      entry={entry}
+      onSearchSubmit={(value) => {
+        navigate({
+          to: "/blog",
+          search: value ? { q: value } : {},
+          viewTransition: false,
+        });
+      }}
+    />
+  );
 }
