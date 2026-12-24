@@ -3,8 +3,7 @@ import { useEffect, useState } from "react";
 import { Printer, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { ManagementLayout } from "@/components/site/ManagementLayout";
-import { getNoticeById, publisherProfile, type NoticePublic } from "@/lib/api/noticesFns";
-import { getCurrentUser } from "@/lib/api/authFns";
+import { getNoticeById, type NoticePublic } from "@/lib/api/noticesFns";
 import { categoryLabel } from "@/lib/notices";
 import { SOURCE_DISCLAIMER } from "@/lib/registry-demo";
 import { formatIstDateTime, formatIstLong, LANGUAGE_LABELS, TRANSLATION_LANGUAGES, type TranslationLanguage, optimizedImageUrl, readableTextColor } from "@/lib/util";
@@ -158,6 +157,19 @@ function FilingPage() {
               )}
             </dd>
           </div>
+          {notice.contactEmail && (
+            <div>
+              <dt className="text-muted-foreground">Contact email</dt>
+              <dd>
+                <a
+                  href={`mailto:${notice.contactEmail}`}
+                  className="break-all text-primary underline underline-offset-2"
+                >
+                  {notice.contactEmail}
+                </a>
+              </dd>
+            </div>
+          )}
           <div>
             <dt className="text-muted-foreground">Category</dt>
             <dd>
@@ -272,31 +284,14 @@ function StatusPanel({ notice }: { notice: NoticePublic }) {
   );
 }
 
-function PublisherLink({ notice }: { notice: NoticePublic }) {  const [profile, setProfile] = useState<{ userId: string; name: string } | null>(null);
-  const publisherProfileFn = publisherProfile;
-  const getCurrentUserFn = getCurrentUser;
-
-  if (profile) {
-    return (
-      <Link to="/publishers/$publisherId" params={{ publisherId: profile.userId }} className="text-primary underline">
-        {profile.name}
-      </Link>
-    );
-  }
-
-  // Best-effort resolve of the owner profile; falls back to plain name.
+function PublisherLink({ notice }: { notice: NoticePublic }) {
   return (
-    <button
-      type="button"
+    <Link
+      to="/publishers/$publisherId"
+      params={{ publisherId: notice.ownerUserId }}
       className="text-primary underline"
-      onClick={async () => {
-        const user = await getCurrentUserFn();
-        if (!user) return;
-        const p = await publisherProfileFn({ data: { userId: notice.ownerUserId } }).catch(() => null);
-        if (p) setProfile({ userId: p.userId, name: p.name });
-      }}
     >
       {notice.publisherName}
-    </button>
+    </Link>
   );
 }
