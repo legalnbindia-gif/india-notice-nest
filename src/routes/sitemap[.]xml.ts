@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRouterInstance } from "@tanstack/react-start";
+import { BLOG_POSTS } from "@/lib/blog";
 import { sitemapStaticPaths, sitemapXML, type SitemapEntry } from "@/lib/sitemap";
 
 // Canonical host: the apex domain redirects here.
@@ -18,6 +19,16 @@ export const Route = createFileRoute("/sitemap.xml")({
         }
         const router = await getRouterInstance();
         const entries: SitemapEntry[] = sitemapStaticPaths(router).map((path) => ({ path }));
+        // The Notice Journal: every guide is a static article at /blog/<slug>.
+        for (const post of BLOG_POSTS) {
+          entries.push({ path: `/blog/${post.slug}`, lastmod: post.date });
+        }
+        const blogLastmod = BLOG_POSTS.reduce(
+          (latest, post) => (post.date > latest ? post.date : latest),
+          "",
+        );
+        const blogEntry = entries.find((entry) => entry.path.replace(/\/$/, "") === "/blog");
+        if (blogEntry && blogLastmod) blogEntry.lastmod = blogLastmod;
         // Individual notice pages (/notices/$noticeId) are excluded while the
         // portal shows sample notices; include them once real notices are published.
         if (entries.length === 0) {
