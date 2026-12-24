@@ -17,7 +17,7 @@ import {
 } from "@/lib/journal";
 import { journalArt } from "@/lib/journal-art";
 import { NOTICE_PRICE_INR } from "@/lib/registry-demo";
-import { JournalFooter, JournalMasthead, JournalShell, JournalSlip } from "./JournalChrome";
+import { JournalMasthead, JournalShell, JournalSlip } from "./JournalChrome";
 
 type JournalArticleProps = {
   entry: JournalEntry;
@@ -273,7 +273,6 @@ export function JournalArticle({ entry }: JournalArticleProps) {
             </nav>
           )}
         </div>
-        <JournalFooter />
       </div>
       <JournalSlip message={slip} />
     </JournalShell>

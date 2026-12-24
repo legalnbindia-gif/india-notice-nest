@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { NOTICE_PRICE_INR } from "@/lib/registry-demo";
+import { SiteFooter } from "../SiteFooter";
 
 /** SVG filter/pattern definitions referenced by the illustration builders. */
 export function JournalDefs() {
@@ -27,10 +28,13 @@ export function JournalDefs() {
 
 export function JournalShell({ children }: { children: ReactNode }) {
   return (
-    <div className="journal">
-      <JournalDefs />
-      {children}
-    </div>
+    <>
+      <div className="journal">
+        <JournalDefs />
+        {children}
+      </div>
+      <SiteFooter />
+    </>
   );
 }
 
@@ -38,34 +42,13 @@ export function JournalMasthead() {
   return (
     <header className="mast">
       <Link className="brand" to="/blog">
-        <b>THE NOTICE JOURNAL</b>
-        <span>Legal Notice Board · Guides for the public record</span>
+        Legal Notice Board
       </Link>
       <Link className="postcta" to="/post-a-notice">
         Post a notice
         <span>&nbsp;· ₹{NOTICE_PRICE_INR}</span>
       </Link>
     </header>
-  );
-}
-
-export function JournalFooter() {
-  return (
-    <footer>
-      <div className="fgrid">
-        <div className="fcol" style={{ maxWidth: 420 }}>
-          <b>A standing note</b>
-          <span className="fnote">
-            General information, not legal advice. Where a statute requires publication in a newspaper,
-            that requirement stands — a Legal Notice Board record sits alongside it, permanently.
-          </span>
-        </div>
-      </div>
-      <div className="colo">
-        <span>Set in Newsreader &amp; IBM Plex Mono · Illustrations drawn in-house, risograph style</span>
-        <span>© 2026 Legal Notice Board · Raghavy Foundation, Bengaluru</span>
-      </div>
-    </footer>
   );
 }
 

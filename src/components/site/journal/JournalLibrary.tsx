@@ -8,7 +8,7 @@ import {
   type JournalEntry,
 } from "@/lib/journal";
 import { journalArt } from "@/lib/journal-art";
-import { JournalFooter, JournalMasthead, JournalShell } from "./JournalChrome";
+import { JournalMasthead, JournalShell } from "./JournalChrome";
 
 const NEWEST_FIRST = [...JOURNAL_ENTRIES].sort((a, b) =>
   b.post.date.localeCompare(a.post.date),
@@ -20,40 +20,12 @@ export function JournalLibrary() {
       <JournalMasthead />
       <div className="wrap">
         <section>
-          <div className="hero">
-            <div>
-              <div className="kicker rise d1">Reviewed by the Notice Desk · December 2026</div>
-              <h1 className="rise d2">
-                Public notices,
-                <br />
-                <em>explained properly.</em>
-              </h1>
-              <p className="stand rise d3">
-                Practical guides to the notices Indians actually need — name changes, lost
-                documents, property diligence, business compliance and family records. What the
-                law requires, what it costs, and the order to do it in.
-              </p>
-            </div>
-            <figure className="heroart rise d3">
-              <div
-                dangerouslySetInnerHTML={{
-                  __html: journalArt(
-                    0,
-                    "A printer's desk with gazette pages, stamp, pen and magnifying glass",
-                  ),
-                }}
-              />
-              <figcaption>The Notice Desk</figcaption>
-            </figure>
-          </div>
-
           <div className="grid">
             {NEWEST_FIRST.map((entry) => (
               <JournalCard key={entry.post.slug} entry={entry} lead={entry.meta.number === 1} />
             ))}
           </div>
         </section>
-        <JournalFooter />
       </div>
     </JournalShell>
   );
