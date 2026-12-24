@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AdvancedSearchRouteImport } from './routes/advanced-search'
+import { Route as BlogsRouteImport } from './routes/blogs'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PostANoticeRouteImport } from './routes/post-a-notice'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -55,6 +56,11 @@ const AdminRoute = AdminRouteImport.update({
 const AdvancedSearchRoute = AdvancedSearchRouteImport.update({
   id: '/advanced-search',
   path: '/advanced-search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlogsRoute = BlogsRouteImport.update({
+  id: '/blogs',
+  path: '/blogs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -178,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/admin': typeof AdminRoute
   '/advanced-search': typeof AdvancedSearchRoute
+  '/blogs': typeof BlogsRoute
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
   '/privacy': typeof PrivacyRoute
@@ -207,6 +214,7 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/admin': typeof AdminRoute
   '/advanced-search': typeof AdvancedSearchRoute
+  '/blogs': typeof BlogsRoute
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
   '/privacy': typeof PrivacyRoute
@@ -237,6 +245,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/admin': typeof AdminRoute
   '/advanced-search': typeof AdvancedSearchRoute
+  '/blogs': typeof BlogsRoute
   '/login': typeof LoginRoute
   '/post-a-notice': typeof PostANoticeRoute
   '/privacy': typeof PrivacyRoute
@@ -268,6 +277,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/admin'
     | '/advanced-search'
+    | '/blogs'
     | '/login'
     | '/post-a-notice'
     | '/privacy'
@@ -297,6 +307,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/admin'
     | '/advanced-search'
+    | '/blogs'
     | '/login'
     | '/post-a-notice'
     | '/privacy'
@@ -326,6 +337,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/admin'
     | '/advanced-search'
+    | '/blogs'
     | '/login'
     | '/post-a-notice'
     | '/privacy'
@@ -356,6 +368,7 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   AdminRoute: typeof AdminRoute
   AdvancedSearchRoute: typeof AdvancedSearchRoute
+  BlogsRoute: typeof BlogsRoute
   LoginRoute: typeof LoginRoute
   PostANoticeRoute: typeof PostANoticeRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -409,6 +422,13 @@ declare module '@tanstack/react-router' {
       path: '/advanced-search'
       fullPath: '/advanced-search'
       preLoaderRoute: typeof AdvancedSearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blogs': {
+      id: '/blogs'
+      path: '/blogs'
+      fullPath: '/blogs'
+      preLoaderRoute: typeof BlogsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -580,6 +600,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   AdminRoute: AdminRoute,
   AdvancedSearchRoute: AdvancedSearchRoute,
+  BlogsRoute: BlogsRoute,
   LoginRoute: LoginRoute,
   PostANoticeRoute: PostANoticeRoute,
   PrivacyRoute: PrivacyRoute,
