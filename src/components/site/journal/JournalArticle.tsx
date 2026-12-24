@@ -17,21 +17,13 @@ import {
 } from "@/lib/journal";
 import { journalArt } from "@/lib/journal-art";
 import { NOTICE_PRICE_INR } from "@/lib/registry-demo";
-import {
-  JournalFooter,
-  JournalMasthead,
-  JournalShell,
-  JournalSlip,
-  useJournalTheme,
-} from "./JournalChrome";
+import { JournalFooter, JournalMasthead, JournalShell, JournalSlip } from "./JournalChrome";
 
 type JournalArticleProps = {
   entry: JournalEntry;
-  onSearchSubmit: (value: string) => void;
 };
 
-export function JournalArticle({ entry, onSearchSubmit }: JournalArticleProps) {
-  const { theme, toggleTheme } = useJournalTheme();
+export function JournalArticle({ entry }: JournalArticleProps) {
   const { post, blocks, faq, meta } = entry;
   const category = getJournalCategory(entry);
   const related = getRelatedEntries(entry);
@@ -128,18 +120,13 @@ export function JournalArticle({ entry, onSearchSubmit }: JournalArticleProps) {
   const author = post.author || "The Notice Desk";
 
   return (
-    <JournalShell theme={theme}>
-      <JournalMasthead
-        mode="article"
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onSearchSubmit={onSearchSubmit}
-      />
+    <JournalShell>
+      <JournalMasthead />
       <div className="prog" style={{ width: `${progress}%` }} />
       <div className="wrap">
         <div style={{ "--sec": category.colorVar } as CSSProperties}>
           <nav className="crumb" aria-label="Breadcrumb">
-            <Link to="/blog">← Library</Link>
+            <Link to="/blog">← All posts</Link>
             <span>/</span>
             <span className="here">{category.name}</span>
             {entry.inJournal && (

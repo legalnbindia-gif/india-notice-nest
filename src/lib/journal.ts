@@ -118,10 +118,6 @@ export function getJournalCategory(entry: JournalEntry) {
   return JOURNAL_CATEGORIES[entry.meta.category] ?? JOURNAL_CATEGORIES.registry;
 }
 
-export function getJournalCategoryCount(category: JournalCategoryKey): number {
-  return JOURNAL_ENTRIES.filter((entry) => entry.meta.category === category).length;
-}
-
 /** Same selection rule as the standalone journal: same section first, then others, first 3. */
 export function getRelatedEntries(entry: JournalEntry, limit = 3): JournalEntry[] {
   if (!entry.inJournal) return [];
@@ -148,47 +144,3 @@ export function getPrevNextEntries(entry: JournalEntry): {
   return { ...(prev ? { prev } : {}), ...(next ? { next } : {}) };
 }
 
-export function journalEntryHaystack(entry: JournalEntry): string {
-  const category = getJournalCategory(entry);
-  return `${entry.post.title} ${entry.post.description} ${entry.meta.keywords} ${category.name}`.toLowerCase();
-}
-
-export const JOURNAL_SORTS = ["new", "old", "az", "short"] as const;
-export type JournalSort = (typeof JOURNAL_SORTS)[number];
-
-export function filterJournalEntries(
-  entries: readonly JournalEntry[],
-  filters: { q?: string; cat?: JournalCategoryKey | "all" },
-): JournalEntry[] {
-  const query = (filters.q ?? "").trim().toLowerCase();
-  const category = filters.cat ?? "all";
-  return entries.filter((entry) => {
-    if (category !== "all" && entry.meta.category !== category) return false;
-    if (query && !journalEntryHaystack(entry).includes(query)) return false;
-    return true;
-  });
-}
-
-/** Same ordering choices as the standalone journal: newest, oldest, A–Z, shortest read. */
-export function sortJournalEntries(
-  entries: readonly JournalEntry[],
-  sort: JournalSort = "new",
-): JournalEntry[] {
-  const copy = [...entries];
-  switch (sort) {
-    case "old":
-      copy.sort((a, b) => a.post.date.localeCompare(b.post.date));
-      break;
-    case "az":
-      copy.sort((a, b) => a.post.title.localeCompare(b.post.title));
-      break;
-    case "short":
-      copy.sort((a, b) => a.readMinutes - b.readMinutes);
-      break;
-    case "new":
-    default:
-      copy.sort((a, b) => b.post.date.localeCompare(a.post.date));
-      break;
-  }
-  return copy;
-}

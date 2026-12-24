@@ -88,18 +88,17 @@ export const Route = createFileRoute("/blog/$slug")({
     };
   },
   notFoundComponent: () => (
-    <div className="journal" data-theme="paper">
+    <div className="journal">
       <div className="wrap">
         <header className="ahead">
           <div className="cat">The Notice Journal</div>
-          <h1>Guide not found</h1>
+          <h1>Post not found</h1>
           <p className="adek">
-            That guide doesn't exist in the journal. Head back to the library to browse every
-            section.
+            That post doesn't exist in the journal. Head back to see every post.
           </p>
         </header>
         <p style={{ marginTop: 24 }}>
-          <Link to="/blog">← Back to the library</Link>
+          <Link to="/blog">← Back to all posts</Link>
         </p>
       </div>
     </div>
@@ -109,20 +108,8 @@ export const Route = createFileRoute("/blog/$slug")({
 
 function BlogPostPage() {
   const { post } = Route.useLoaderData();
-  const navigate = Route.useNavigate();
   const entry = getJournalEntry(post.slug);
   if (!entry) return null;
 
-  return (
-    <JournalArticle
-      entry={entry}
-      onSearchSubmit={(value) => {
-        navigate({
-          to: "/blog",
-          search: value ? { q: value } : {},
-          viewTransition: false,
-        });
-      }}
-    />
-  );
+  return <JournalArticle entry={entry} />;
 }

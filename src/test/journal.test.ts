@@ -2,13 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   JOURNAL_ENTRIES,
-  filterJournalEntries,
   formatJournalDate,
   getJournalCategory,
   getJournalEntry,
   getPrevNextEntries,
   getRelatedEntries,
-  sortJournalEntries,
 } from "@/lib/journal";
 import { journalArt } from "@/lib/journal-art";
 
@@ -34,29 +32,10 @@ describe("The Notice Journal", () => {
     expect(formatJournalDate("2026-01-02")).toBe("2 Jan 2026");
   });
 
-  it("filters by category and multi-word query", () => {
-    expect(filterJournalEntries(JOURNAL_ENTRIES, { cat: "identity" })).toHaveLength(5);
-    const passport = filterJournalEntries(JOURNAL_ENTRIES, { q: "  lost passport " });
-    expect(passport.map((entry) => entry.post.slug)).toContain("lost-passport-india-reissue");
-    const combined = filterJournalEntries(JOURNAL_ENTRIES, {
-      cat: "business",
-      q: "share certificate",
-    });
-    expect(combined.map((entry) => entry.post.slug)).toEqual(["lost-share-certificates-duplicate"]);
-    expect(filterJournalEntries(JOURNAL_ENTRIES, { q: "no-such-guide-xyz" })).toHaveLength(0);
-  });
-
-  it("sorts newest, oldest, A–Z and shortest read", () => {
-    const newest = sortJournalEntries(JOURNAL_ENTRIES, "new");
+  it("orders the newest posts first for the blog listing", () => {
+    const newest = [...JOURNAL_ENTRIES].sort((a, b) => b.post.date.localeCompare(a.post.date));
     expect(newest[0]?.post.slug).toBe("newspaper-notice-vs-digital-public-notice");
-    const oldest = sortJournalEntries(JOURNAL_ENTRIES, "old");
-    expect(oldest[0]!.post.date.localeCompare(newest[0]!.post.date)).toBeLessThanOrEqual(0);
-    const az = sortJournalEntries(JOURNAL_ENTRIES, "az");
-    expect(az[0]?.post.title.localeCompare(az[1]!.post.title)).toBeLessThanOrEqual(0);
-    const shortest = sortJournalEntries(JOURNAL_ENTRIES, "short");
-    expect(shortest[0]!.readMinutes).toBeLessThanOrEqual(
-      shortest[shortest.length - 1]!.readMinutes,
-    );
+    expect(newest.every((entry, index) => index === 0 || newest[index - 1]!.post.date >= entry.post.date)).toBe(true);
   });
 
   it("selects related, previous and next guides", () => {
