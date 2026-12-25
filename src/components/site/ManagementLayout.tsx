@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode } from "react";
 import { SiteFooter, SiteMasthead } from "./SiteFooter";
-import { useSessionAdmin } from "@/hooks/use-session";
+import { useSessionAdmin, useSessionUser } from "@/hooks/use-session";
 import { adminLogout } from "@/lib/api/authFns";
 export function ManagementLayout({
   children,
@@ -15,14 +15,17 @@ export function ManagementLayout({
   showAdvancedSearch?: boolean;
 }) {
   const admin = useSessionAdmin();
+  const user = useSessionUser();
+  const showNav = Boolean(admin || user);
   return (
     <div className="min-h-screen bg-background text-foreground">
       <SiteMasthead showPublicNav={showPublicNav} showAdvancedSearch={showAdvancedSearch} />
       <div className="mx-auto max-w-7xl px-4">
-        <nav
-          aria-label="Management preview"
-          className="no-print flex flex-wrap gap-5 border-b border-border py-4 text-sm"
-        >
+        {showNav && (
+          <nav
+            aria-label="Management preview"
+            className="no-print flex flex-wrap gap-5 border-b border-border py-4 text-sm"
+          >
           {admin ? (
             <>
               <Link to="/admin" activeProps={{ className: "font-semibold text-primary" }}>
@@ -65,7 +68,8 @@ export function ManagementLayout({
               My profile
             </Link>
           )}
-        </nav>
+          </nav>
+        )}
         <main className="py-8">{children}</main>
       </div>
       {showFooter && <SiteFooter />}
