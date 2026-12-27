@@ -151,6 +151,15 @@
   color: var(--primary-foreground);
 }
 
+.journal .postcta .price-now {
+  color: var(--primary-foreground);
+}
+
+.journal .postcta .price-was {
+  color: color-mix(in oklab, var(--primary-foreground) 68%, transparent);
+  text-decoration-color: color-mix(in oklab, var(--primary-foreground) 55%, transparent);
+}
+
 /* progress */
 .journal .prog {
   position: fixed;
@@ -645,6 +654,16 @@
 .journal .cta span {
   font: 400 14px var(--serif);
   color: var(--ink2);
+}
+
+.journal .cta .price-now {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.journal .cta .price-was {
+  color: var(--mut);
+  text-decoration-color: var(--red);
 }
 
 .journal .cta a {

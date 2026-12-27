@@ -1,4 +1,5 @@
 import { makeDemoNotice, noticeDisplay } from "./registry-demo";
+import { NOTICE_FEE } from "./util";
 
 export type FilingStatus = "Pending review" | "Published" | "Revision requested" | "Rejected";
 export type Filing = {
@@ -60,7 +61,7 @@ export function initialManagementState(): ManagementState {
         id: `DEMO-TXN-${1001 + i}`,
         noticeId: n.id,
         date: n.date,
-        amount: 100,
+        amount: NOTICE_FEE,
         status: n.payment === "Paid" ? "Successful" : "Pending",
         owner: n.owner,
       })),
@@ -102,7 +103,7 @@ export function createLinkedNotice(
         id: `DEMO-TXN-${id.slice(-6)}`,
         noticeId: id,
         date: today,
-        amount: 100,
+        amount: NOTICE_FEE,
         status: "Pending",
         owner,
       },

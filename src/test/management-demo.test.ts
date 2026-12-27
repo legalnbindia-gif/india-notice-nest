@@ -9,6 +9,7 @@ import {
   DEMO_OWNER,
 } from "@/lib/management-demo";
 import { declarationSchema } from "@/lib/post-notice";
+import { NOTICE_FEE } from "@/lib/util";
 describe("publication integrity in management preview", () => {
   it("creates a correction with an explicit previous ID without changing the published original", () => {
     const state = initialManagementState();
@@ -84,7 +85,7 @@ describe("publication integrity in management preview", () => {
     expect(dashboardMetrics(next).published).toBe(dashboardMetrics(state).published + 1);
     expect(next.notices.find((n) => n.id === "LNB-2026-004802")?.date).toBe("2026-12-17");
   });
-  it("demo payment records ₹100 only for the owner and unlocks linked notice approval", () => {
+  it("demo payment records the current fee only for the owner and unlocks linked notice approval", () => {
     const state = createLinkedNotice(
       initialManagementState(),
       "LNB-2026-004800",
@@ -96,7 +97,7 @@ describe("publication integrity in management preview", () => {
     const id = state.notices[0]!.id;
     expect(() => recordDemoPayment(state, id, "other-user")).toThrow();
     const paid = recordDemoPayment(state, id, DEMO_OWNER);
-    expect(dashboardMetrics(paid).revenue).toBe(dashboardMetrics(state).revenue + 100);
+    expect(dashboardMetrics(paid).revenue).toBe(dashboardMetrics(state).revenue + NOTICE_FEE);
     const approved = moderateNotice(paid, id, "Published", "", "2026-12-17");
     expect(approved.notices[0]?.previousId).toBe("LNB-2026-004800");
   });

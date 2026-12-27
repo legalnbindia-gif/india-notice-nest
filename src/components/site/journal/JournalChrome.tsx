@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { NOTICE_PRICE_INR } from "@/lib/registry-demo";
+import { NOTICE_FEE, NOTICE_ORIGINAL_FEE } from "@/lib/util";
+import { Price } from "../Price";
 import { SiteFooter } from "../SiteFooter";
 
 /** SVG filter/pattern definitions referenced by the illustration builders. */
@@ -46,7 +47,15 @@ export function JournalMasthead() {
       </Link>
       <Link className="postcta" to="/post-a-notice">
         Post a notice
-        <span>&nbsp;· ₹{NOTICE_PRICE_INR}</span>
+        <span>
+          &nbsp;·&nbsp;
+          <Price
+            current={NOTICE_FEE}
+            original={NOTICE_ORIGINAL_FEE}
+            currentClassName="price-now"
+            originalClassName="price-was"
+          />
+        </span>
       </Link>
     </header>
   );

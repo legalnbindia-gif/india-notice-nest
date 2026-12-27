@@ -1,3 +1,5 @@
+import { NOTICE_FEE } from "./util";
+
 export const LANGUAGE_OPTIONS = {
   original: "Original",
   en: "English",
@@ -168,7 +170,7 @@ export function noticeDisplay(notice: DemoNotice, language: NoticeLanguage) {
     translated: target !== notice.originalLanguage,
   };
 }
-export const NOTICE_PRICE_INR = 100;
+export const NOTICE_PRICE_INR = NOTICE_FEE;
 export const DEMO_NOTICE_LIMIT = 1000;
 const ID_BASE = 4800;
 export function getDemoNotice(id: string) {

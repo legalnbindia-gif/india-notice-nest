@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { ManagementLayout, ManagementStats } from "@/components/site/ManagementLayout";
+import { Price } from "@/components/site/Price";
 import { Button } from "@/components/ui/button";
 import {
   Pagination,
@@ -45,7 +46,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatIstDateTime, formatIstLong } from "@/lib/util";
+import {
+  NOTICE_FEE,
+  NOTICE_ORIGINAL_FEE,
+  formatIstDateTime,
+  formatIstLong,
+} from "@/lib/util";
 import { openCashfreeCheckout } from "@/lib/cashfree-checkout";
 
 type PaymentRow = {
@@ -306,7 +312,15 @@ function ProfilePage() {
         </div>
         <div className="flex gap-3">
           <Button asChild>
-            <Link to="/post-a-notice">Post a notice · from ₹100</Link>
+            <Link to="/post-a-notice">
+              Post a notice ·{" "}
+              <Price
+                current={NOTICE_FEE}
+                original={NOTICE_ORIGINAL_FEE}
+                currentClassName="text-primary-foreground"
+                originalClassName="text-primary-foreground/70 decoration-primary-foreground/60"
+              />
+            </Link>
           </Button>
           <Button
             variant="outline"
@@ -864,7 +878,8 @@ function ProfilePage() {
               : "Publish a retraction notice"}
           </DialogTitle>
           <DialogDescription>
-            The original notice is preserved. This creates a separate ₹100 notice for approval; no
+            The original notice is preserved. This creates a separate{" "}
+            <Price current={NOTICE_FEE} original={NOTICE_ORIGINAL_FEE} /> notice for approval; no
             money is taken here.
           </DialogDescription>
           {action && (

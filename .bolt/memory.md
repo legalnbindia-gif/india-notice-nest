@@ -3,7 +3,7 @@
 ## Product intent & audience
 
 - Public legal/property notice board ("registry" style): users publish formal notices; readers browse in English/Hindi/Kannada.
-- Core flows: signup/login → post a notice (4-step form) → pay fee → admin approval → publish. Notices cost ₹100 each (test-mode payments for now).
+- Core flows: signup/login → post a notice (4-step form) → pay fee → admin approval → publish. Notices cost ₹499 (original ₹999) each; an optional image adds ₹99 (original ₹300).
 - Profile pages: private user profile with own notice history, payment history, and per-notice actions; public publisher profiles showing published notices and contact email.
 - Admin area: real approval queue (approve / request revision / reject with reason) plus a rich metrics dashboard (counts, revenue, payment success rate, category/state breakdowns, publication trends, objection deadlines, correction/retraction counts, submission-to-publication time, top publishers, admin activity).
 

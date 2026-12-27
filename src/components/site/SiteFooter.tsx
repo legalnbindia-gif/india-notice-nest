@@ -1,7 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { NOTICE_PRICE_INR } from "@/lib/registry-demo";
-import { NOTICE_IMAGE_FEE } from "@/lib/util";
+import {
+  NOTICE_FEE,
+  NOTICE_IMAGE_FEE,
+  NOTICE_ORIGINAL_FEE,
+  NOTICE_ORIGINAL_IMAGE_FEE,
+} from "@/lib/util";
 import { useSessionUser } from "@/hooks/use-session";
+import { Price } from "./Price";
 import { SocialLinks } from "./SocialLinks";
 
 export function SiteFooter() {
@@ -11,8 +16,10 @@ export function SiteFooter() {
         <div>
           <p className="font-serif text-xl font-bold uppercase">Legal Notice Board</p>
           <p className="mt-2 text-sm text-muted-foreground">
-            India’s permanent, searchable public notice record. Publishing a notice costs ₹
-            {NOTICE_PRICE_INR} per notice, plus ₹{NOTICE_IMAGE_FEE} with a supporting image.
+            India’s permanent, searchable public notice record. Publishing a notice costs{" "}
+            <Price current={NOTICE_FEE} original={NOTICE_ORIGINAL_FEE} /> per notice, plus{" "}
+            <Price current={NOTICE_IMAGE_FEE} original={NOTICE_ORIGINAL_IMAGE_FEE} /> with a
+            supporting image.
           </p>
         </div>
         <nav aria-label="Registry" className="grid content-start gap-2 text-sm">
@@ -29,7 +36,8 @@ export function SiteFooter() {
             About
           </Link>
           <Link to="/post-a-notice" className="hover:underline">
-            Post a notice · ₹{NOTICE_PRICE_INR}
+            Post a notice ·{" "}
+            <Price current={NOTICE_FEE} original={NOTICE_ORIGINAL_FEE} />
           </Link>
           <Link to="/login" className="hover:underline">
             Log in

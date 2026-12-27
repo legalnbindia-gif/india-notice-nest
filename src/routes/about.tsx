@@ -1,7 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { Price } from "@/components/site/Price";
 import { SiteFooter, SiteMasthead } from "@/components/site/SiteFooter";
 import { publicStats } from "@/lib/api/noticesFns";
+import {
+  NOTICE_FEE,
+  NOTICE_IMAGE_FEE,
+  NOTICE_ORIGINAL_FEE,
+  NOTICE_ORIGINAL_IMAGE_FEE,
+} from "@/lib/util";
 
 const TITLE = "About — Legal Notice Board";
 const DESCRIPTION =
@@ -10,14 +17,21 @@ const DESCRIPTION =
 const LANGUAGES =
   "English, Hindi, Marathi, Urdu, Telugu, Gujarati, Bengali, Kannada, Punjabi and Tamil";
 
-const WHY = [
-  ["Cost", "Per line, per edition, plus agency fees", "A flat ₹100 per notice, ₹300 with an image"],
+const WHY: Array<[string, ReactNode, ReactNode]> = [
+  [
+    "Cost",
+    "Per line, per edition, plus agency fees",
+    <>
+      A flat <Price current={NOTICE_FEE} original={NOTICE_ORIGINAL_FEE} /> per notice, plus{" "}
+      <Price current={NOTICE_IMAGE_FEE} original={NOTICE_ORIGINAL_IMAGE_FEE} /> with an image
+    </>,
+  ],
   ["Finding it later", "Clippings, PDFs, or a trip to the archive", "A permanent, searchable page with a stable link"],
   ["Reading it", "Whatever language the edition prints", `${LANGUAGES}; the original text governs`],
   ["Corrections", "Re-book and pay again", "A correction or retraction appended to the same record"],
   ["Discovery", "Not searchable across editions", "Search by reference, category, state or date"],
   ["Alongside the paper", "The clipping remains the legal proof where a newspaper is required", "A dated digital record you can keep, share and cite"],
-] as const;
+];
 
 export const Route = createFileRoute("/about")({
   staticData: { sitemap: true },

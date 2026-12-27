@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { PortalFooter, PortalHeader } from "@/components/site/PortalHeader";
+import { Price } from "@/components/site/Price";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -43,6 +44,9 @@ import { openCashfreeCheckout } from "@/lib/cashfree-checkout";
 import {
   NOTICE_FEE,
   NOTICE_IMAGE_FEE,
+  NOTICE_ORIGINAL_FEE,
+  NOTICE_ORIGINAL_IMAGE_FEE,
+  NOTICE_ORIGINAL_WITH_IMAGE_FEE,
   addDays,
   formatIstLong,
   normalizeAddress,
@@ -404,6 +408,8 @@ function PostNotice() {
   }
 
   if (submitted) {
+    const originalAmount =
+      submitted.amount > NOTICE_FEE ? NOTICE_ORIGINAL_WITH_IMAGE_FEE : NOTICE_ORIGINAL_FEE;
     return (
       <Shell>
         <div className="mx-auto max-w-xl border border-foreground/80 bg-card px-6 py-12 text-center sm:px-10">
@@ -412,8 +418,9 @@ function PostNotice() {
           <p className="mt-3 text-muted-foreground">Your reference number is</p>
           <p className="mt-1 font-mono text-xl">{submitted.reference}</p>
           <p className="mx-auto mt-6 max-w-md text-sm text-muted-foreground">
-            Pay the publication fee of ₹{submitted.amount} to enter the approval queue. Once
-            published, the notice is permanent and cannot be edited.
+            Pay the publication fee of{" "}
+            <Price current={submitted.amount} original={originalAmount} /> to enter the approval
+            queue. Once published, the notice is permanent and cannot be edited.
           </p>
           <div className="mt-8 flex flex-col items-center gap-3">
             <Button className="rounded-sm" disabled={payBusy} onClick={payNow}>
@@ -821,7 +828,13 @@ function PostNotice() {
               <Field
                 id="image"
                 label="Supporting image (optional)"
-                hint="Uploaded to image hosting; shown on the public notice page. Adds ₹200 to the fee."
+                hint={
+                  <>
+                    Uploaded to image hosting; shown on the public notice page. Adds{" "}
+                    <Price current={NOTICE_IMAGE_FEE} original={NOTICE_ORIGINAL_IMAGE_FEE} /> to the
+                    fee.
+                  </>
+                }
               >
                 <div className="flex flex-wrap items-center gap-3">
                   <label
@@ -955,10 +968,20 @@ function PostNotice() {
           {step === 4 && (
             <div>
               <h2 className="text-2xl font-semibold">Review your notice</h2>
-              <p className="mt-1 text-sm">
-                Publication fee: <strong>₹{NOTICE_FEE} per notice</strong>, plus ₹{NOTICE_IMAGE_FEE} if you attach an image.
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 border border-border bg-secondary/60 px-4 py-3 text-sm">
+                <span className="font-medium">
+                  Publication fee:{" "}
+                  <Price current={NOTICE_FEE} original={NOTICE_ORIGINAL_FEE} /> per notice
+                </span>
+                <span className="text-muted-foreground" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-muted-foreground">
+                  Optional image:{" "}
+                  <Price current={NOTICE_IMAGE_FEE} original={NOTICE_ORIGINAL_IMAGE_FEE} />
+                </span>
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">
                 This is how your notice will appear on the record.
               </p>
               <article className="mt-5 border border-foreground/80 bg-card px-6 py-8 sm:px-10">
@@ -1094,7 +1117,7 @@ function Field({
   id: string;
   label: string;
   error?: string | undefined;
-  hint?: string | undefined;
+  hint?: ReactNode | undefined;
   children: ReactNode;
 }) {
   return (

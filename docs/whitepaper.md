@@ -207,7 +207,7 @@ Five-step form: Category → Subcategory → Notice → Your details → Review.
 - **Return flow:** `return_url = {PUBLIC_BASE_URL}/profile?verify={orderId}`; the profile verifies the payment automatically on return (and cleans the URL). A manual "I have paid — verify payment" button exists as fallback.
 - **Webhook:** `POST /api/cashfree/webhook`, configured at Cashfree as `NOTIFY_URL` (the `notify_url` is sent with each order). It verifies `x-webhook-signature = base64(HMAC-SHA256(timestamp + rawBody, clientSecret))` with the secret of the payment's environment, checks the amount against the stored payment, and is idempotent. Invalid signature → 401; null/non-object JSON → 400; oversized body → 413.
 - **Refunds:** `POST /orders/{order_id}/refunds` with `refund_amount`, `refund_id`, `refund_note`; a 409 is treated as already refunded.
-- Fees: ₹100 per notice, plus ₹200 when an image is attached (₹300 total). The live gateway charges the full fee.
+- Fees: ₹499 per notice (original ₹999), plus ₹99 when an image is attached (original ₹300); ₹598 total with an image (original ₹1,299). The live gateway charges the current discounted fee.
 - Payments are only accepted with a `PUBLIC_BASE_URL` that is a real public origin (Cashfree rejects localhost).
 - `PUBLIC_BASE_URL` is currently set to https://www.legalnoticeboard.com.
 

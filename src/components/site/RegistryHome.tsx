@@ -20,14 +20,20 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { SearchFilter } from "@/components/site/RegistryFilters";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { Price } from "@/components/site/Price";
 import { TAXONOMY_GROUPS } from "@/lib/notice-taxonomy";
 import { NoticeTranslation } from "@/components/site/NoticeTranslation";
 import { INDIAN_STATES } from "@/lib/notices";
 import { noticePreviewText, noticeTextTruncated } from "@/lib/notice-preview";
-import { optimizedImageUrl, publisherSlug, readableTextColor } from "@/lib/util";
+import {
+  NOTICE_FEE,
+  NOTICE_ORIGINAL_FEE,
+  optimizedImageUrl,
+  publisherSlug,
+  readableTextColor,
+} from "@/lib/util";
 import {
   LANGUAGE_OPTIONS,
-  NOTICE_PRICE_INR,
   type DemoNotice,
   type NoticeCopy,
   type RegistrySearch,
@@ -397,7 +403,15 @@ export function RegistryHome({
               </Link>
             </Button>
             <Button asChild className="h-10">
-              <Link to="/post-a-notice">Post a notice · ₹{NOTICE_PRICE_INR}</Link>
+              <Link to="/post-a-notice">
+                Post a notice ·{" "}
+                <Price
+                  current={NOTICE_FEE}
+                  original={NOTICE_ORIGINAL_FEE}
+                  currentClassName="text-primary-foreground"
+                  originalClassName="text-primary-foreground/70 decoration-primary-foreground/60"
+                />
+              </Link>
             </Button>
           </div>
         </div>

@@ -16,7 +16,8 @@ import {
   type JournalEntry,
 } from "@/lib/journal";
 import { journalArt } from "@/lib/journal-art";
-import { NOTICE_PRICE_INR } from "@/lib/registry-demo";
+import { NOTICE_FEE, NOTICE_ORIGINAL_FEE } from "@/lib/util";
+import { Price } from "../Price";
 import { JournalMasthead, JournalShell, JournalSlip } from "./JournalChrome";
 
 type JournalArticleProps = {
@@ -221,8 +222,14 @@ export function JournalArticle({ entry }: JournalArticleProps) {
                 <div>
                   <b>Keep your notice on the record.</b>
                   <span>
-                    A flat ₹{NOTICE_PRICE_INR}, reviewed before publication, permanent and searchable
-                    in ten languages.
+                    A flat{" "}
+                    <Price
+                      current={NOTICE_FEE}
+                      original={NOTICE_ORIGINAL_FEE}
+                      currentClassName="price-now"
+                      originalClassName="price-was"
+                    />
+                    , reviewed before publication, permanent and searchable in ten languages.
                   </span>
                 </div>
                 <Link to="/post-a-notice">Post a notice</Link>
