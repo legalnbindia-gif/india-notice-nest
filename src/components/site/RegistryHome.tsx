@@ -147,7 +147,7 @@ function toRegistryItem(n: NoticePublic, today: string, position: number): Regis
     originalLanguage,
     copy,
     publisher: {
-      id: "",
+      id: n.ownerUserId,
       name: n.publisherName,
       role: "Publisher",
       email: n.contactEmail ?? "",
@@ -599,7 +599,7 @@ export function RegistryHome({
                           )}
                         </div>
                       </div>
-                      {!notice.real && (
+                      {!notice.real && notice.source !== "user" && (
                         <p className="mt-2 text-xs text-muted-foreground">
                           Published by{" "}
                           <Link
@@ -624,7 +624,13 @@ export function RegistryHome({
                             <p className="text-xs leading-relaxed">{SOURCE_DISCLAIMER}</p>
                           </InfoTip>
                         ) : (
-                          <span className="text-[11px] text-muted-foreground">User submitted</span>
+                          <Link
+                            to="/publishers/$publisherId"
+                            params={{ publisherId: notice.publisher.id }}
+                            className="text-[11px] font-medium text-foreground underline-offset-2 hover:underline"
+                          >
+                            {notice.publisher.name}
+                          </Link>
                         )}
                         {translationControl}
                       </div>
