@@ -25,6 +25,7 @@ import {
   type NoticeFilter,
 } from "../server/store";
 import { normalizeAddress, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate, istDateKey } from "../util";
+import { previewNoticeTexts } from "../notice-preview";
 import { cashfreeConfigured, createCashfreeOrder } from "../server/cashfree";
 import type { AdminDoc, NoticeDoc, NoticeStatus } from "../server/dbTypes";
 import { cacheGet, cacheGetOrSet, cacheSet, DEFAULT_CACHE_TTL_SECONDS } from "../server/cache";
@@ -92,6 +93,8 @@ export type NoticePublic = {
   translationsError: string | null;
   sourceLanguage: string;
   titleTranslations: Record<string, string>;
+  /** List/publisher previews: bodies and translations cut at 400 characters. */
+  previewTruncatedLanguages?: string[];
   /** Owner/admin only: who last decided on this notice. */
   reviewedByEmail?: string | null;
   reviewedAt?: string | null;
@@ -142,11 +145,24 @@ export function toPublic(n: NoticeDoc, isOwnerOrAdmin: boolean): NoticePublic {
   };
 }
 
-// Public read models are cached for an hour; writes invalidate these keys
-// (see invalidatePublicCache in store.ts).
-const PUBLIC_LIST_KEY = "lnb:public:notices";
-const noticeCacheKey = (lookup: string) => `lnb:notice:${lookup}`;
-const publisherCacheKey = (userId: string) => `lnb:publisher:${userId}`;
+/** Compact list/publisher response: bodies and translations max out at 400 chars. */
+export function toPublicPreview(n: NoticeDoc, isOwnerOrAdmin: boolean): NoticePublic {
+  const notice = toPublic(n, isOwnerOrAdmin);
+  const preview = previewNoticeTexts(notice.body, notice.translations);
+  return {
+    ...notice,
+    body: preview.body,
+    translations: preview.translations,
+    ...(preview.truncatedLanguages.length > 0
+      ? { previewTruncatedLanguages: preview.truncatedLanguages }
+      : {}),
+  };
+}
+
+// Public list and publisher read models are cached for an hour in preview form;
+// writes invalidate these keys (see invalidatePublicCache in store.ts). Full
+// notice pages are read directly so long notice bodies never sit in Redis.
+const publisherCacheKey = (userId: string) => `lnb:publisher:v2:${userId}`;
 // A notice may be edited while it is a draft, unpaid, or sent back for revision.
 const EDITABLE_STATUSES: NoticeStatus[] = ["draft", "pending_payment", "revision_requested"];
 const isEditable = (status: NoticeStatus) => EDITABLE_STATUSES.includes(status);
@@ -578,7 +594,7 @@ async function buildPublisherProfile(userId: string, isSelf: boolean, isAdmin: b
     // Email is only exposed when the user has at least one published notice —
     // they consented at submission time that their login email is the public contact.
     email: notices.length > 0 ? owner.email : null,
-    publishedNotices: notices.map((n) => toPublic(n, isSelf || isAdmin)),
+    publishedNotices: notices.map((n) => toPublicPreview(n, isSelf || isAdmin)),
     isSelf,
   };
 }
@@ -588,22 +604,10 @@ export const getNoticeByReference = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const viewerUserId = await currentSessionId("user");
     const isAdmin = Boolean(await currentSessionId("admin"));
-    const anonymous = !viewerUserId && !isAdmin;
-    const key = noticeCacheKey(`ref:${data.reference}`);
-
-    if (anonymous) {
-      const cached = await cacheGet<NoticePublic>(key);
-      if (cached) return cached;
-    }
-
     const n = await findNoticeByReference(data.reference);
     if (!n) return null;
     if (n.status !== "published" && n.ownerUserId !== viewerUserId && !isAdmin) return null;
-    const notice = toPublic(n, n.ownerUserId === viewerUserId || isAdmin);
-    if (anonymous && n.status === "published") {
-      await cacheSet(key, notice, DEFAULT_CACHE_TTL_SECONDS);
-    }
-    return notice;
+    return toPublic(n, n.ownerUserId === viewerUserId || isAdmin);
   });
 
 export const getNoticeById = createServerFn({ method: "GET" })
@@ -611,23 +615,11 @@ export const getNoticeById = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const viewerUserId = await currentSessionId("user");
     const isAdmin = Boolean(await currentSessionId("admin"));
-    const anonymous = !viewerUserId && !isAdmin;
-    const key = noticeCacheKey(`id:${data.id}`);
-
-    if (anonymous) {
-      const cached = await cacheGet<NoticePublic>(key);
-      if (cached) return cached;
-    }
-
     let n = await findNotice(data.id);
     if (!n) n = await findNoticeByReference(data.id);
     if (!n) return null;
     if (n.status !== "published" && n.ownerUserId !== viewerUserId && !isAdmin) return null;
-    const notice = toPublic(n, n.ownerUserId === viewerUserId || isAdmin);
-    if (anonymous && n.status === "published") {
-      await cacheSet(key, notice, DEFAULT_CACHE_TTL_SECONDS);
-    }
-    return notice;
+    return toPublic(n, n.ownerUserId === viewerUserId || isAdmin);
   });
 
 export const listPublicNotices = createServerFn({ method: "GET" })
@@ -645,8 +637,8 @@ export const listPublicNotices = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const offset = Math.max(0, Math.floor(data.offset ?? 0));
     const limit = data.limit && data.limit > 0 ? Math.min(500, Math.floor(data.limit)) : 50;
-    // One cache entry per page/filter combination instead of the whole registry.
-    const key = `lnb:public:list:${offset}:${limit}:${data.category ?? ""}:${data.state ?? ""}:${data.from ?? ""}:${data.to ?? ""}`;
+    // One compact preview entry per page/filter combination instead of the whole registry.
+    const key = `lnb:public:list:v2:${offset}:${limit}:${data.category ?? ""}:${data.state ?? ""}:${data.from ?? ""}:${data.to ?? ""}`;
 
     return cacheGetOrSet(key, DEFAULT_CACHE_TTL_SECONDS, async () => {
       const store = await getStore();
@@ -672,7 +664,7 @@ export const listPublicNotices = createServerFn({ method: "GET" })
         .skip(offset)
         .limit(limit)
         .toArray();
-      return { rows: docs.map((n) => toPublic(n, false)), total };
+      return { rows: docs.map((n) => toPublicPreview(n, false)), total };
     });
   });
 

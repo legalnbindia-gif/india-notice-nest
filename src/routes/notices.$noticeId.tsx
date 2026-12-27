@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { CategoryTag, NoticeCard, ObjectionStatus } from "@/components/site/NoticeCard";
 import { PortalFooter, PortalHeader } from "@/components/site/PortalHeader";
+import { ReadMoreText } from "@/components/site/ReadMoreText";
 import { Button } from "@/components/ui/button";
 import {
   NOTICES,
@@ -106,11 +107,10 @@ function NoticeDetail() {
             </h1>
             <div className="rule-double mx-auto mt-6 max-w-xs" />
 
-            <div className="mt-8 space-y-5 font-serif text-lg leading-relaxed text-foreground/90">
-              {notice.body.map((p, i) => (
-                <p key={i}>{p}</p>
-              ))}
-            </div>
+            <ReadMoreText
+              text={notice.body.join("\n\n")}
+              className="mt-8 whitespace-pre-line break-words font-serif text-lg leading-relaxed text-foreground/90"
+            />
 
             {notice.schedule && (
               <div className="mt-8">

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Printer, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { ManagementLayout } from "@/components/site/ManagementLayout";
+import { ReadMoreText } from "@/components/site/ReadMoreText";
 import type { NoticePublic } from "@/lib/api/noticesFns";
 import { categoryLabel } from "@/lib/notices";
 import { SOURCE_DISCLAIMER } from "@/lib/registry-demo";
@@ -17,7 +18,13 @@ import {
 } from "@/lib/util";
 import { Button } from "@/components/ui/button";
 
-export function FilingNotice({ notice }: { notice: NoticePublic }) {
+export function FilingNotice({
+  notice,
+  initiallyExpanded = false,
+}: {
+  notice: NoticePublic;
+  initiallyExpanded?: boolean;
+}) {
   const [lang, setLang] = useState<TranslationLanguage>("en");
   const [printedAt, setPrintedAt] = useState<string | null>(null);
   useEffect(() => setPrintedAt(formatIstDateTime(new Date())), []);
@@ -103,7 +110,12 @@ export function FilingNotice({ notice }: { notice: NoticePublic }) {
           )}
         </div>
         {shownText ? (
-          <p className="mt-6 whitespace-pre-line break-words font-serif text-lg leading-relaxed">{shownText}</p>
+          <ReadMoreText
+            key={lang}
+            text={shownText}
+            initiallyExpanded={initiallyExpanded}
+            className="mt-6 whitespace-pre-line break-words font-serif text-lg leading-relaxed"
+          />
         ) : (
           <p className="mt-6 text-sm text-muted-foreground">
             Translation unavailable

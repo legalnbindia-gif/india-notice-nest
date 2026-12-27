@@ -128,13 +128,14 @@ Created idempotently on connection (`src/lib/server/db.ts`):
 - Filters (state, category, date range, free-text search) run client-side over the loaded rows.
 - Language switch with the reader's preference stored in `localStorage`.
 - Category/subcategory chips, source icon with disclaimer tooltip, city/state and publication date.
+- Cards show at most 400 characters per language plus a **Read more** link to the full notice.
 
 ### 6.2 Published notices (`/filings`)
 - Server-paginated listing (25 per page, `?page=`), each entry linking to its notice page.
 - Public search is intentionally **not** available for now (it used unindexed regex scans; planned for a later/paid phase).
 
 ### 6.3 Notice page (`/filings/$noticeId`)
-- Full notice text, category and subcategory, source (newspaper disclaimer or "User submitted"), place, publication date, objection deadline.
+- Notice text shows the first 400 characters with **Read more** to reveal the rest (printing expands automatically; links from homepage cards open expanded). Category and subcategory, source (newspaper disclaimer or "User submitted"), place, publication date, objection deadline.
 - Status panel: Draft / Awaiting payment / Under review / Approved · Soon to be added to the registry / Published / Revision requested / Rejected, plus review feedback, last reviewer and last-updated timestamp.
 - Language switcher (10 languages; only translated ones enabled), title shown in the selected language when a translation exists.
 - **Print** (prints only the notice, with reference and print timestamp) and **Share** (copies the link and shows a toast; opens the native share sheet when available).
@@ -246,9 +247,9 @@ Five-step form: Category → Subcategory → Notice → Your details → Review.
 
 | Area | Work |
 |---|---|
-| Public listing | DB-level pagination (`countDocuments` + `find().sort().skip().limit()`) served by the `{status, publishedAt}` index, cached per page/filter |
-| Homepage | 70 notices initially instead of all 439 (HTML went from ~2.3 MB to ~500 KB before the extra languages) |
-| Cache | Memory-first two-tier cache (30 s memory cap when Redis is shared), 1-hour Redis TTL, prefix invalidation on every notice write |
+| Public listing | DB-level pagination (`countDocuments` + `find().sort().skip().limit()`) served by the `{status, publishedAt}` index, cached per page/filter with body/translations cut to 400-character previews |
+| Homepage | 70 notices initially instead of all 439 (HTML went from ~2.3 MB to ~500 KB before the extra languages); previews and Read more keep long notices compact |
+| Cache | Memory-first two-tier cache (30 s memory cap when Redis is shared), 1-hour Redis TTL, prefix invalidation on every notice write; full notice detail pages are not cached, so long bodies never sit in Redis |
 | Edge | `Cache-Control: public, s-maxage=60, stale-while-revalidate=300` on anonymous public pages only |
 | Images | Cloudinary `f_auto,q_auto,w_*`; lazy loading |
 | Dashboard | MongoDB aggregation pipelines instead of loading every notice/payment; 12 parallel indexed counts for the 12-week trend |

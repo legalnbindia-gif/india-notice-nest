@@ -23,6 +23,7 @@ import { SiteFooter } from "@/components/site/SiteFooter";
 import { TAXONOMY_GROUPS } from "@/lib/notice-taxonomy";
 import { NoticeTranslation } from "@/components/site/NoticeTranslation";
 import { INDIAN_STATES } from "@/lib/notices";
+import { noticePreviewText, noticeTextTruncated } from "@/lib/notice-preview";
 import { optimizedImageUrl, publisherSlug, readableTextColor } from "@/lib/util";
 import {
   LANGUAGE_OPTIONS,
@@ -100,6 +101,7 @@ type RegistryItem = DemoNotice & {
   real?: boolean;
   imageUrl?: string | null;
   titleBackground?: string | null;
+  previewTruncatedLanguages?: string[];
 };
 
 /** Turns a stored notice into the shape the registry layout already renders. */
@@ -151,6 +153,9 @@ function toRegistryItem(n: NoticePublic, today: string, position: number): Regis
     real: true,
     imageUrl: n.imageUrl,
     titleBackground: n.titleBackground,
+    ...(n.previewTruncatedLanguages
+      ? { previewTruncatedLanguages: n.previewTruncatedLanguages }
+      : {}),
   };
 }
 
@@ -465,7 +470,18 @@ export function RegistryHome({
                   notice={notice}
                   language={language}
                 >
-                  {(display, translationControl) => (
+                  {(display, translationControl) => {
+                    const shownText = noticePreviewText(display.text);
+                    const isTruncated =
+                      noticeTextTruncated(display.text) ||
+                      Boolean(
+                        notice.previewTruncatedLanguages?.some((lang) =>
+                          display.language === notice.originalLanguage
+                            ? lang === "original"
+                            : lang === display.language,
+                        ),
+                      );
+                    return (
                     <article
                       key={notice.index}
                       data-notice-id={notice.id}
@@ -513,7 +529,7 @@ export function RegistryHome({
                                 {copy.title}
                               </h3>
                               <p className="mt-1.5 break-words font-serif text-[15px] leading-relaxed text-foreground/85">
-                                {copy.text}
+                                {noticePreviewText(copy.text)}
                               </p>
                             </div>
                           ),
@@ -546,8 +562,27 @@ export function RegistryHome({
                             )}
                           </h3>
                           <p className="mt-1.5 break-words font-serif text-[15px] leading-relaxed text-foreground/85">
-                            {display.text}
+                            {shownText}
                           </p>
+                          {notice.real && isTruncated && (
+                            <Button
+                              asChild
+                              variant="outline"
+                              size="sm"
+                              className="mt-2 h-8 w-fit rounded-sm"
+                            >
+                              <Link
+                                to="/$username/$noticeId"
+                                params={{
+                                  username: publisherSlug(notice.publisher.name),
+                                  noticeId: notice.id,
+                                }}
+                                search={{ read: 1 }}
+                              >
+                                Read more
+                              </Link>
+                            </Button>
+                          )}
                         </div>
                       </div>
                       {!notice.real && (
@@ -580,7 +615,8 @@ export function RegistryHome({
                         {translationControl}
                       </div>
                     </article>
-                  )}
+                    );
+                  }}
                 </NoticeTranslation>
               ))}
             </div>
