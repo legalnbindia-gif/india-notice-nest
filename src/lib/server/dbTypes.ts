@@ -87,7 +87,8 @@ export type PaymentDoc = {
   userId: string;
   amount: number;
   status: "success" | "failed" | "pending" | "refund_pending" | "refunded";
-  gateway: "cashfree_test" | "cashfree_prod" | "simulated";
+  /** New payments are always cashfree_prod; cashfree_test is legacy history. */
+  gateway: "cashfree_test" | "cashfree_prod";
   orderId: string;
   transactionId: string | null;
   createdAt: Date;

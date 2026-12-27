@@ -28,8 +28,7 @@ const STATUS_STYLES: Record<string, string> = {
 
 const GATEWAY_LABELS: Record<string, string> = {
   cashfree_prod: "Cashfree (live)",
-  cashfree_test: "Cashfree (test)",
-  simulated: "Simulated",
+  cashfree_test: "Cashfree (legacy test)",
 };
 
 export const Route = createFileRoute("/admin_/transactions")({
@@ -97,8 +96,7 @@ function TransactionsPage() {
         <div>
           <h1 className="font-serif text-4xl font-semibold">Transactions</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {data.total} payment{data.total === 1 ? "" : "s"} across test, live and simulated
-            gateways.
+            {data.total} payment{data.total === 1 ? "" : "s"} across live and legacy gateways.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

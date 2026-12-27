@@ -18,7 +18,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { getCurrentUser } from "@/lib/api/authFns";
 import { uploadImageUrl } from "@/lib/api/cloudinaryFns";
-import { submitNotice, startPayment, confirmPayment, getDraft, saveDraft, type PaymentProvider, type NoticePublic } from "@/lib/api/noticesFns";
+import { submitNotice, startPayment, getDraft, saveDraft, type NoticePublic } from "@/lib/api/noticesFns";
 import {
   CATEGORIES,
   INDIAN_STATES,
@@ -40,7 +40,14 @@ import {
 } from "@/lib/post-notice";
 import { subcategoriesForCategory } from "@/lib/notice-taxonomy";
 import { openCashfreeCheckout } from "@/lib/cashfree-checkout";
-import { addDays, formatIstLong, normalizeAddress, readableTextColor } from "@/lib/util";
+import {
+  NOTICE_FEE,
+  NOTICE_IMAGE_FEE,
+  addDays,
+  formatIstLong,
+  normalizeAddress,
+  readableTextColor,
+} from "@/lib/util";
 import { cn } from "@/lib/utils";
 
 const TITLE = "Post a legal public notice — Legal Notice Board";
@@ -171,7 +178,6 @@ function PostNotice() {
     id: string;
     reference: string;
     amount: number;
-    liveAmount: number;
   } | null>(null);
   const [payBusy, setPayBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -331,25 +337,12 @@ function PostNotice() {
     }
   };
 
-  const payNow = async (provider: PaymentProvider) => {
+  const payNow = async () => {
     if (!submitted) return;
     setPayBusy(true);
     try {
-      const order = await startPayment({ data: { noticeId: submitted.id, provider } });
-      if (provider !== "stub") {
-        if (order.paymentSessionId) {
-          await openCashfreeCheckout(
-            order.paymentSessionId,
-            provider === "cashfree_prod" ? "production" : "sandbox",
-          );
-        } else {
-          toast.error("Cashfree keys are not configured for this environment.");
-        }
-        return;
-      }
-      await confirmPayment({ data: { paymentId: order.paymentId, simulate: true } });
-      toast.success("Stub payment recorded. Your notice is now in the approval queue.");
-      navigate({ to: "/profile" });
+      const order = await startPayment({ data: { noticeId: submitted.id } });
+      await openCashfreeCheckout(order.paymentSessionId);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Payment could not be completed.");
     } finally {
@@ -423,25 +416,8 @@ function PostNotice() {
             published, the notice is permanent and cannot be edited.
           </p>
           <div className="mt-8 flex flex-col items-center gap-3">
-            <Button className="rounded-sm" disabled={payBusy} onClick={() => payNow("cashfree_test")}>
-              {payBusy ? "Processing…" : `Pay ₹${submitted.amount} · Cashfree (test)`}
-            </Button>
-            <Button
-              variant="outline"
-              className="rounded-sm"
-              disabled={payBusy}
-              onClick={() => payNow("cashfree_prod")}
-            >
-              Pay ₹{submitted.liveAmount} · Cashfree (live)
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="rounded-sm"
-              disabled={payBusy}
-              onClick={() => payNow("stub")}
-            >
-              Stub payment — confirm and mark as paid
+            <Button className="rounded-sm" disabled={payBusy} onClick={payNow}>
+              {payBusy ? "Processing…" : `Pay ₹${submitted.amount} with Cashfree`}
             </Button>
             <Button asChild variant="ghost" className="rounded-sm">
               <Link to="/profile">Pay later from my profile</Link>
@@ -980,7 +956,7 @@ function PostNotice() {
             <div>
               <h2 className="text-2xl font-semibold">Review your notice</h2>
               <p className="mt-1 text-sm">
-                Publication fee: <strong>₹100 per notice</strong>, plus ₹200 if you attach an image. Paid in test mode.
+                Publication fee: <strong>₹{NOTICE_FEE} per notice</strong>, plus ₹{NOTICE_IMAGE_FEE} if you attach an image.
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
                 This is how your notice will appear on the record.

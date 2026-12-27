@@ -24,8 +24,8 @@ import {
   ACTIVITY_LIMIT,
   type NoticeFilter,
 } from "../server/store";
-import { liveNoticeAmount, normalizeAddress, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate, istDateKey } from "../util";
-import { cashfreeConfigured, createCashfreeOrder, type CashfreeMode } from "../server/cashfree";
+import { normalizeAddress, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate, istDateKey } from "../util";
+import { cashfreeConfigured, createCashfreeOrder } from "../server/cashfree";
 import type { AdminDoc, NoticeDoc, NoticeStatus } from "../server/dbTypes";
 import { cacheGet, cacheGetOrSet, cacheSet, DEFAULT_CACHE_TTL_SECONDS } from "../server/cache";
 import { markPaymentPaid, refundPayment, verifyCashfreePayment } from "../server/payments";
@@ -243,7 +243,6 @@ export const submitNotice = createServerFn({ method: "POST" })
           id: existing._id,
           reference: existing.reference,
           amount: 0,
-          liveAmount: 0,
           needsPayment: false,
         };
       }
@@ -261,7 +260,6 @@ export const submitNotice = createServerFn({ method: "POST" })
         id: existing._id,
         reference,
         amount,
-        liveAmount: liveNoticeAmount(Boolean(data.imageUrl)),
         needsPayment: true,
       };
     }
@@ -285,7 +283,6 @@ export const submitNotice = createServerFn({ method: "POST" })
       id: notice._id,
       reference,
       amount: notice.amount,
-      liveAmount: liveNoticeAmount(Boolean(data.imageUrl)),
       needsPayment: true,
     };
   });
@@ -386,7 +383,7 @@ export const deleteNotice = createServerFn({ method: "POST" })
     const paid = await store.payments.findOne({ noticeId: notice._id, status: "success" });
     if (paid) throw new Error("This notice has a successful payment and cannot be deleted.");
     const pending = await store.payments.findOne({ noticeId: notice._id, status: "pending" });
-    if (pending && pending.gateway !== "simulated") {
+    if (pending) {
       throw new Error(
         "A Cashfree payment is in progress for this notice. Finish it or wait a moment before deleting.",
       );
@@ -398,16 +395,8 @@ export const deleteNotice = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export type PaymentProvider = "stub" | "cashfree_test" | "cashfree_prod";
-
-function cashfreeModeFor(provider: PaymentProvider): CashfreeMode | null {
-  if (provider === "cashfree_test") return "test";
-  if (provider === "cashfree_prod") return "production";
-  return null;
-}
-
 export const startPayment = createServerFn({ method: "POST" })
-  .validator((d: unknown) => d as { noticeId: string; provider?: PaymentProvider })
+  .validator((d: unknown) => d as { noticeId: string })
   .handler(async ({ data }) => {
     const userId = await requireUserId();
     const notice = await findNotice(data.noticeId);
@@ -418,40 +407,12 @@ export const startPayment = createServerFn({ method: "POST" })
     const user = await store.users.findOne({ _id: userId });
     if (!user) throw new Error("Please log in again.");
 
-    const provider = data.provider ?? "stub";
-    const cashfreeMode = cashfreeModeFor(provider);
-    if (cashfreeMode && !cashfreeConfigured(cashfreeMode)) {
-      throw new Error(
-        `Cashfree ${cashfreeMode === "production" ? "live" : "test"} keys are not configured.`,
-      );
+    if (!cashfreeConfigured("production")) {
+      throw new Error("Cashfree live payment keys are not configured.");
     }
 
     const orderId = `order_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
-    // The live gateway charges a small real amount; test/stub use the full fee.
-    const chargeAmount =
-      cashfreeMode === "production"
-        ? liveNoticeAmount(Boolean(notice.imageUrl))
-        : notice.amount;
-
-    if (!cashfreeMode) {
-      // Stub payment: the UI confirms it and marks it paid.
-      const payment = await insertPayment({
-        noticeId: notice._id,
-        userId,
-        amount: chargeAmount,
-        status: "pending",
-        gateway: "simulated",
-        orderId,
-        transactionId: null,
-      });
-      return {
-        paymentId: payment._id,
-        orderId,
-        mode: "simulated" as const,
-        paymentSessionId: null,
-        amount: chargeAmount,
-      };
-    }
+    const chargeAmount = notice.amount;
 
     // Create the gateway order first: if Cashfree fails, no pending payment is left behind.
     const order = await createCashfreeOrder({
@@ -461,15 +422,16 @@ export const startPayment = createServerFn({ method: "POST" })
       customerName: user.name,
       customerPhone: notice.phone,
       noticeReference: notice.reference,
-      mode: cashfreeMode,
+      mode: "production",
     });
+    if (!order.paymentSessionId) throw new Error("Cashfree did not return a payment session.");
 
     const payment = await insertPayment({
       noticeId: notice._id,
       userId,
       amount: chargeAmount,
       status: "pending",
-      gateway: cashfreeMode === "production" ? "cashfree_prod" : "cashfree_test",
+      gateway: "cashfree_prod",
       orderId,
       transactionId: null,
     });
@@ -477,24 +439,19 @@ export const startPayment = createServerFn({ method: "POST" })
     return {
       paymentId: payment._id,
       orderId,
-      mode: order.mode,
       paymentSessionId: order.paymentSessionId,
       amount: chargeAmount,
     };
   });
 
 export const confirmPayment = createServerFn({ method: "POST" })
-  .validator((d: unknown) => d as { paymentId: string; simulate: boolean })
+  .validator((d: unknown) => d as { paymentId: string })
   .handler(async ({ data }) => {
     const userId = await requireUserId();
     const payment = await findPayment(data.paymentId);
     if (!payment || payment.userId !== userId) throw new Error("Payment not found.");
     if (payment.status === "success") return { ok: true };
 
-    if (data.simulate) {
-      await markPaymentPaid(payment, `sim_${randomUUID().slice(0, 12)}`, userId);
-      return { ok: true };
-    }
     return verifyCashfreePayment(payment);
   });
 
@@ -982,6 +939,7 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
       { $limit: 6 },
     ]),
     store.payments.aggregate([
+      { $match: { gateway: "cashfree_prod" } },
       {
         $group: {
           _id: { gateway: "$gateway", status: "$status" },
@@ -1011,7 +969,7 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
   const byKind = toCounts(kindRows);
   const noticeCount = Object.values(byStatus).reduce((sum, n) => sum + n, 0);
 
-  // Payments, split per gateway so test and live money never mix.
+  // Live Cashfree payments are the only money collected since launch.
   let revenue = 0;
   let attempts = 0;
   let successful = 0;
@@ -1022,7 +980,7 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
   >();
   for (const row of paymentRows) {
     const id = row["_id"] as { gateway?: string; status?: string } | null;
-    const key = id?.gateway ?? "simulated";
+    const key = id?.gateway ?? "unknown";
     const status = id?.status ?? "pending";
     const n = Number(row["n"] ?? 0);
     const amount = Number(row["amount"] ?? 0);
@@ -1047,11 +1005,7 @@ export const adminDashboard = createServerFn({ method: "GET" }).handler(async ()
     gatewayTotals.set(key, stat);
   }
   const successRate = attempts ? Math.round((successful / attempts) * 100) : 0;
-  const byGateway = [
-    { key: "cashfree_prod", label: "Live" },
-    { key: "cashfree_test", label: "Test" },
-    { key: "simulated", label: "Simulated" },
-  ].map((g) => ({
+  const byGateway = [{ key: "cashfree_prod", label: "Live" }].map((g) => ({
     ...g,
     ...(gatewayTotals.get(g.key) ?? { revenue: 0, attempts: 0, successful: 0, failed: 0 }),
   }));
@@ -1233,7 +1187,7 @@ export const adminReconcilePayments = createServerFn({ method: "POST" }).handler
   const stale = await store.payments
     .find({
       status: "pending",
-      gateway: { $in: ["cashfree_test", "cashfree_prod"] },
+      gateway: "cashfree_prod",
       createdAt: { $lt: cutoff },
     })
     .limit(50)
@@ -1346,7 +1300,7 @@ export const adminSendPaymentReminders = createServerFn({ method: "POST" }).hand
   const pending = await store.payments
     .find({
       status: "pending",
-      gateway: { $in: ["cashfree_test", "cashfree_prod"] },
+      gateway: "cashfree_prod",
       createdAt: { $lt: cutoff },
       reminderSentAt: { $in: [null, undefined] },
     })

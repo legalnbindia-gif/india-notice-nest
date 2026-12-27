@@ -37,7 +37,6 @@ import {
   myPayments,
   startPayment,
   type NoticePublic,
-  type PaymentProvider,
 } from "@/lib/api/noticesFns";
 import {
   Select,
@@ -46,7 +45,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatIstDateTime, formatIstLong, liveNoticeAmount } from "@/lib/util";
+import { formatIstDateTime, formatIstLong } from "@/lib/util";
 import { openCashfreeCheckout } from "@/lib/cashfree-checkout";
 
 type PaymentRow = {
@@ -161,7 +160,7 @@ function ProfilePage() {
   // A Cashfree payment that was started but not yet confirmed, keyed by notice.
   const pendingGatewayPayments = new Map(
     payments
-      .filter((p) => p.status === "pending" && p.gateway !== "simulated")
+      .filter((p) => p.status === "pending" && p.gateway === "cashfree_prod")
       .map((p) => [p.noticeId, p]),
   );
 
@@ -270,25 +269,12 @@ function ProfilePage() {
     }
   }
 
-  async function pay(noticeId: string, provider: PaymentProvider) {
+  async function pay(noticeId: string) {
     if (payBusy) return;
     setPayBusy(true);
     try {
-      const order = await startPayment({ data: { noticeId, provider } });
-      if (provider !== "stub") {
-        if (order.paymentSessionId) {
-          await openCashfreeCheckout(
-            order.paymentSessionId,
-            provider === "cashfree_prod" ? "production" : "sandbox",
-          );
-        } else {
-          toast.error("Cashfree keys are not configured for this environment.");
-        }
-        return;
-      }
-      await confirmPayment({ data: { paymentId: order.paymentId, simulate: true } });
-      toast.success("Stub payment recorded. The notice has entered the approval queue.");
-      window.location.reload();
+      const order = await startPayment({ data: { noticeId } });
+      await openCashfreeCheckout(order.paymentSessionId);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Payment could not be completed.");
     } finally {
@@ -300,7 +286,7 @@ function ProfilePage() {
     if (payBusy) return;
     setPayBusy(true);
     try {
-      await confirmPayment({ data: { paymentId, simulate: false } });
+      await confirmPayment({ data: { paymentId } });
       toast.success("Payment verified. The notice has entered the approval queue.");
       window.location.reload();
     } catch (e) {
@@ -375,8 +361,7 @@ function ProfilePage() {
         <section className="mt-6">
           <h2 className="font-serif text-2xl font-semibold">Previous transactions</h2>
           <p className="mt-2 text-xs text-muted-foreground">
-            Payments you made or that are still processing. Cashfree test and live payments are
-            labelled.
+            Payments you made or that are still processing.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Input
@@ -424,10 +409,10 @@ function ProfilePage() {
                     })}{" "}
                     ·{" "}
                     {t.gateway === "cashfree_prod"
-                      ? "Cashfree (live)"
+                      ? "Cashfree"
                       : t.gateway === "cashfree_test"
-                        ? "Cashfree (test)"
-                        : "Simulated payment"}
+                        ? "Cashfree (legacy test)"
+                        : "Legacy payment"}
                   </p>
                   <Link
                     to="/filings/$noticeId"
@@ -638,18 +623,8 @@ function ProfilePage() {
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
-                                <DropdownMenuItem
-                                  onSelect={() => pay(n.id, "cashfree_test")}
-                                >
-                                  Pay ₹{n.amount} · Cashfree (test)
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onSelect={() => pay(n.id, "cashfree_prod")}
-                                >
-                                  Pay ₹{liveNoticeAmount(Boolean(n.imageUrl))} · Cashfree (live)
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => pay(n.id, "stub")}>
-                                  Stub payment
+                                <DropdownMenuItem onSelect={() => pay(n.id)}>
+                                  Pay ₹{n.amount} · Cashfree
                                 </DropdownMenuItem>
                                 {pendingPayment && (
                                   <DropdownMenuItem
@@ -802,24 +777,9 @@ function ProfilePage() {
                     <Button
                       variant="outline"
                       disabled={busy || payBusy}
-                      onClick={() => pay(n.id, "cashfree_test")}
+                      onClick={() => pay(n.id)}
                     >
-                      Pay ₹{n.amount} · Cashfree (test)
-                    </Button>
-                    <Button
-                      variant="outline"
-                      disabled={busy || payBusy}
-                      onClick={() => pay(n.id, "cashfree_prod")}
-                    >
-                      Pay ₹{liveNoticeAmount(Boolean(n.imageUrl))} · Cashfree (live)
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={busy || payBusy}
-                      onClick={() => pay(n.id, "stub")}
-                    >
-                      Stub payment — confirm and mark as paid
+                      Pay ₹{n.amount} · Cashfree
                     </Button>
                     {pendingGatewayPayments.get(n.id) && (
                       <div className="grid gap-1">

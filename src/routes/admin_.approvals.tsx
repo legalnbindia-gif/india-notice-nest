@@ -240,9 +240,7 @@ function ApprovalQueue() {
                       ? `₹${selected.paidAmount} (${
                           selected.paidGateway === "cashfree_prod"
                             ? "Cashfree live"
-                            : selected.paidGateway === "cashfree_test"
-                              ? "Cashfree test"
-                              : "simulated"
+                            : "Cashfree legacy test"
                         })`
                       : "Not paid"}
                   </dd>

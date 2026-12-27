@@ -75,15 +75,6 @@ export const NOTICE_FEE = 100;
 /** Extra fee when a supporting image is attached to a notice. */
 export const NOTICE_IMAGE_FEE = 200;
 
-/** Real-money price while the live gateway is being rolled out. */
-export const LIVE_NOTICE_FEE = 10;
-export const LIVE_IMAGE_FEE = 20;
-
-/** Amount charged by the live payment gateway (small real charge). */
-export function liveNoticeAmount(hasImage: boolean): number {
-  return LIVE_NOTICE_FEE + (hasImage ? LIVE_IMAGE_FEE : 0);
-}
-
 /** Validates an optional #rrggbb colour, returning null when absent or invalid. */
 export function normalizeHexColor(value: string | null | undefined): string | null {
   if (!value) return null;

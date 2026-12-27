@@ -91,11 +91,7 @@ function fmtDate(date: Date): string {
 }
 
 function gatewayLabel(gateway: PaymentDoc["gateway"]): string {
-  return gateway === "cashfree_prod"
-    ? "Cashfree (live)"
-    : gateway === "cashfree_test"
-      ? "Cashfree (test)"
-      : "Simulated";
+  return gateway === "cashfree_prod" ? "Cashfree" : "Cashfree (legacy test)";
 }
 
 function noticeUrl(noticeId: string): string {

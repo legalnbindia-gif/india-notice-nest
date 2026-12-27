@@ -1,12 +1,12 @@
 /**
  * Cashfree payment gateway (API v6, 2026-01-01).
  *
- * Two environments share this code:
- *   - test       → https://sandbox.cashfree.com/pg   (CASHFREE_TEST_APP_ID / CASHFREE_TEST_SECRET_KEY)
- *   - production → https://api.cashfree.com/pg       (CASHFREE_PROD_APP_ID / CASHFREE_PROD_SECRET_KEY)
+ * New orders always use production:
+ *   - production → https://api.cashfree.com/pg (CASHFREE_PROD_APP_ID / CASHFREE_PROD_SECRET_KEY)
  *
- * When the keys for an environment are absent the order falls back to a
- * clearly-labelled local simulation so the flow still works.
+ * Test credentials remain readable only so legacy sandbox payments already in
+ * the database can still be verified, refunded or reconciled. Nothing falls
+ * back to a simulated payment when keys are missing.
  */
 export type CashfreeMode = "test" | "production";
 
@@ -47,7 +47,6 @@ export function cashfreeModeForGateway(gateway: string): CashfreeMode | null {
 export type CreateOrderResult = {
   orderId: string;
   paymentSessionId: string | null;
-  mode: "cashfree" | "simulated";
 };
 
 function authHeaders(mode: CashfreeMode): Record<string, string> {
@@ -88,7 +87,7 @@ export async function createCashfreeOrder(params: {
   mode: CashfreeMode;
 }): Promise<CreateOrderResult> {
   if (!cashfreeConfigured(params.mode)) {
-    return { orderId: params.orderId, paymentSessionId: null, mode: "simulated" };
+    throw new Error(`Cashfree ${params.mode} credentials are not configured.`);
   }
 
   const phone = (params.customerPhone ?? "").replace(/\D/g, "").slice(-10) || "9999999999";
@@ -126,7 +125,6 @@ export async function createCashfreeOrder(params: {
   return {
     orderId: json.order_id,
     paymentSessionId: json.payment_session_id ?? null,
-    mode: "cashfree",
   };
 }
 

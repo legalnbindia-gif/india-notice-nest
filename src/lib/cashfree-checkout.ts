@@ -7,7 +7,7 @@ type CashfreeInstance = {
 
 declare global {
   interface Window {
-    Cashfree?: (options: { mode: "sandbox" | "production" }) => CashfreeInstance;
+    Cashfree?: (options: { mode: "production" }) => CashfreeInstance;
   }
 }
 
@@ -37,14 +37,11 @@ function loadCashfreeSdk(): Promise<void> {
   });
 }
 
-/** Opens the Cashfree checkout page for the given payment session. */
-export async function openCashfreeCheckout(
-  paymentSessionId: string,
-  mode: "sandbox" | "production" = "sandbox",
-): Promise<void> {
+/** Opens the live Cashfree checkout page for the given payment session. */
+export async function openCashfreeCheckout(paymentSessionId: string): Promise<void> {
   await loadCashfreeSdk();
   const factory = window.Cashfree;
   if (!factory) throw new Error("Cashfree checkout is unavailable.");
-  const cashfree = factory({ mode });
+  const cashfree = factory({ mode: "production" });
   await cashfree.checkout({ paymentSessionId, redirectTarget: "_self" });
 }

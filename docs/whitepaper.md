@@ -20,7 +20,7 @@
 | Database | MongoDB Atlas (currently the **free tier, M0**) |
 | Cache | Upstash Redis (REST API) |
 | Images | Cloudinary (signed uploads) |
-| Payments | Cashfree Payment Gateway v6 (`x-api-version: 2026-01-01`), test + live |
+| Payments | Cashfree Payment Gateway v6 (`x-api-version: 2026-01-01`), live only |
 | Hosting | Vercel (Node.js runtime), Windows dev machine (Node v24.20.0) |
 | Tests | Vitest + Testing Library (54 tests, 11 files) |
 | Domain | www.legalnoticeboard.com |
@@ -96,7 +96,7 @@ Key patterns:
 
 - **Notice status:** `draft`, `pending_payment`, `pending_review`, `approved`, `published`, `revision_requested`, `rejected`
 - **Payment status:** `pending`, `success`, `failed`, `refunded`
-- **Payment gateway:** `cashfree_test`, `cashfree_prod`, `simulated`
+- **Payment gateway:** `cashfree_prod` (legacy `cashfree_test` records remain readable)
 - **Admin role / status:** `super` | `base`; `active` | `paused` | `revoked`
 
 ### Indexes
@@ -153,7 +153,7 @@ Five-step form: Category → Subcategory → Notice → Your details → Review.
 - Tabs: **My notices** and **Transactions**.
 - Desktop: a compact table (reference, notice, status, fee, updated, actions); mobile: cards.
 - Filters: status; sorts: newest/oldest/title A–Z/Z–A for notices, newest/oldest for transactions; search boxes; pagination (8 per page).
-- Actions: pay (test / live / stub), verify a pending gateway payment, edit drafts/unpaid notices, edit & resubmit revision-requested notices, delete drafts/unpaid notices via a confirmation dialog.
+- Actions: pay with Cashfree, verify a pending gateway payment, edit drafts/unpaid notices, edit & resubmit revision-requested notices, delete drafts/unpaid notices via a confirmation dialog.
 - Transactions list shows only payments that were made or are processing (failed attempts are hidden), with gateway labels and a "log out all sessions" style verify flow.
 - Stats: published, drafts, approved awaiting registry, awaiting payment, awaiting review, paid.
 
@@ -200,13 +200,13 @@ Five-step form: Category → Subcategory → Notice → Your details → Review.
 
 ## 9. Payments (Cashfree v6)
 
-- Three providers: **stub** (confirms and marks paid locally), **Cashfree test** (sandbox), **Cashfree live** (production). Separate key pairs per environment.
+- One provider: **Cashfree live** (production). There is no stub, simulated or test checkout path; missing live keys fail the payment instead of simulating it.
 - `startPayment` creates the Cashfree order first, then the payment record (no orphans if the gateway fails).
-- Checkout uses the Cashfree v3 JS SDK in `sandbox` or `production` mode.
+- Checkout uses the Cashfree v3 JS SDK in `production` mode.
 - **Return flow:** `return_url = {PUBLIC_BASE_URL}/profile?verify={orderId}`; the profile verifies the payment automatically on return (and cleans the URL). A manual "I have paid — verify payment" button exists as fallback.
 - **Webhook:** `POST /api/cashfree/webhook`, configured at Cashfree as `NOTIFY_URL` (the `notify_url` is sent with each order). It verifies `x-webhook-signature = base64(HMAC-SHA256(timestamp + rawBody, clientSecret))` with the secret of the payment's environment, checks the amount against the stored payment, and is idempotent. Invalid signature → 401; null/non-object JSON → 400; oversized body → 413.
 - **Refunds:** `POST /orders/{order_id}/refunds` with `refund_amount`, `refund_id`, `refund_note`; a 409 is treated as already refunded.
-- Fees: standard fee ₹100 + ₹200 with image; the live gateway charges a small real amount (₹10, ₹30 with image) while the gateway is being rolled out.
+- Fees: ₹100 per notice, plus ₹200 when an image is attached (₹300 total). The live gateway charges the full fee.
 - Payments are only accepted with a `PUBLIC_BASE_URL` that is a real public origin (Cashfree rejects localhost).
 - `PUBLIC_BASE_URL` is currently set to https://www.legalnoticeboard.com.
 
