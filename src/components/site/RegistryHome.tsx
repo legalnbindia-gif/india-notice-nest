@@ -627,9 +627,9 @@ export function RegistryHome({
                           <Link
                             to="/publishers/$publisherId"
                             params={{ publisherId: notice.publisher.id }}
-                            className="text-[11px] font-medium text-foreground underline-offset-2 hover:underline"
+                            className="text-[11px] font-medium text-foreground underline underline-offset-2"
                           >
-                            {notice.publisher.name}
+                            Submitted by {notice.publisher.name}
                           </Link>
                         )}
                         {translationControl}
