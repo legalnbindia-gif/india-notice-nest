@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Check, CircleCheckBig, Upload } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, Check, CircleCheckBig, Star, Upload } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { PortalFooter, PortalHeader } from "@/components/site/PortalHeader";
@@ -41,12 +41,10 @@ import {
 } from "@/lib/post-notice";
 import { subcategoriesForCategory } from "@/lib/notice-taxonomy";
 import { openCashfreeCheckout } from "@/lib/cashfree-checkout";
+import { MAX_NOTICE_IMAGES } from "@/lib/notice-images";
 import {
   NOTICE_FEE,
-  NOTICE_IMAGE_FEE,
   NOTICE_ORIGINAL_FEE,
-  NOTICE_ORIGINAL_IMAGE_FEE,
-  NOTICE_ORIGINAL_WITH_IMAGE_FEE,
   addDays,
   formatIstLong,
   normalizeAddress,
@@ -96,6 +94,15 @@ const TITLE_BACKGROUNDS = [
   "#e5e7eb",
 ];
 
+type DraftImage = {
+  id: string;
+  name: string;
+  /** Uploaded Cloudinary URL, or null while the file is still local. */
+  url: string | null;
+  file: File | null;
+  previewUrl: string | null;
+};
+
 type Draft = {
   category: string;
   customCategory: string;
@@ -115,7 +122,8 @@ type Draft = {
   declaration: boolean;
   immutableAcknowledged: boolean;
   address: string;
-  image: string | null;
+  images: DraftImage[];
+  primaryImageId: string | null;
 };
 
 const EMPTY: Draft = {
@@ -137,8 +145,24 @@ const EMPTY: Draft = {
   declaration: false,
   immutableAcknowledged: false,
   address: "",
-  image: null,
+  images: [],
+  primaryImageId: null,
 };
+
+let draftImageSeq = 0;
+function newDraftImageId() {
+  draftImageSeq += 1;
+  return `img-${Date.now().toString(36)}-${draftImageSeq}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Could not read the file."));
+    reader.readAsDataURL(file);
+  });
+}
 
 /** Rebuilds the form state from a saved draft. */
 function draftFromNotice(n: NoticePublic & { phone?: string }): Draft {
@@ -146,6 +170,16 @@ function draftFromNotice(n: NoticePublic & { phone?: string }): Draft {
   const objectionKnown = (OBJECTION_OPTIONS as readonly string[]).includes(
     String(n.objectionDays),
   );
+  const urls = n.images?.length ? n.images : n.imageUrl ? [n.imageUrl] : [];
+  const images: DraftImage[] = urls.map((url) => ({
+    id: newDraftImageId(),
+    name: "",
+    url,
+    file: null,
+    previewUrl: null,
+  }));
+  const primaryImageId =
+    images.find((image) => image.url === n.imageUrl)?.id ?? images[0]?.id ?? null;
   return {
     category: categoryKnown ? n.category : CUSTOM_CATEGORY,
     customCategory: categoryKnown ? "" : n.category,
@@ -165,7 +199,8 @@ function draftFromNotice(n: NoticePublic & { phone?: string }): Draft {
     declaration: false,
     immutableAcknowledged: false,
     address: n.publicAddress ?? "",
-    image: n.imageUrl,
+    images,
+    primaryImageId,
   };
 }
 
@@ -185,10 +220,18 @@ function PostNotice() {
   } | null>(null);
   const [payBusy, setPayBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [imageName, setImageName] = useState("");
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const draftImagesRef = useRef<DraftImage[]>(draft.images);
+  draftImagesRef.current = draft.images;
+
+  useEffect(
+    () => () => {
+      for (const image of draftImagesRef.current) {
+        if (image.previewUrl) URL.revokeObjectURL(image.previewUrl);
+      }
+    },
+    [],
+  );
 
   if (!user) {
     return (
@@ -257,7 +300,7 @@ function PostNotice() {
     if (step === STEPS.length - 1) {
       setSubmitting(true);
       try {
-        const imageUrl = await uploadPendingImage();
+        const gallery = await uploadPendingImages();
         const res = await submitNotice({
           data: {
             category:
@@ -275,7 +318,8 @@ function PostNotice() {
             registration: draft.registration,
             phone: draft.phone,
             publicAddress: normalizeAddress(draft.address),
-            imageUrl,
+            images: gallery.images,
+            primaryImageUrl: gallery.primaryImageUrl,
             titleBackground: draft.titleBackground || null,
             draftId: draftId ?? undefined,
           },
@@ -310,6 +354,7 @@ function PostNotice() {
 
   const saveDraftNow = async () => {
     try {
+      const gallery = await uploadPendingImages();
       const res = await saveDraft({
         data: {
           draftId: draftId ?? undefined,
@@ -326,7 +371,8 @@ function PostNotice() {
           registration: draft.registration,
           phone: draft.phone,
           publicAddress: normalizeAddress(draft.address),
-          imageUrl: await uploadPendingImage(),
+          images: gallery.images,
+          primaryImageUrl: gallery.primaryImageUrl,
           titleBackground: draft.titleBackground || null,
         },
       });
@@ -364,52 +410,107 @@ function PostNotice() {
       : draft.objectionDays;
   const objectionDaysNumber = /^\d+$/.test(objectionDaysValue) ? Number(objectionDaysValue) : 0;
   const objectionEndPreview = addDays(new Date(), objectionDaysNumber);
+  const reviewImages = [...draft.images].sort((a, b) => {
+    if (a.id === draft.primaryImageId) return -1;
+    if (b.id === draft.primaryImageId) return 1;
+    return 0;
+  });
 
-  async function onImagePicked(file: File | undefined) {
-    if (!file) return;
+  function onImagesPicked(fileList: FileList | null) {
+    const picked = Array.from(fileList ?? []);
+    if (picked.length === 0) return;
+    const remaining = MAX_NOTICE_IMAGES - draft.images.length;
+    if (remaining <= 0) {
+      toast.error(`You can add up to ${MAX_NOTICE_IMAGES} images.`);
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
+    const accepted = picked.slice(0, remaining);
+    if (picked.length > remaining) {
+      toast.error(
+        `Only ${remaining} more image${remaining === 1 ? "" : "s"} can be added (maximum ${MAX_NOTICE_IMAGES}).`,
+      );
+    }
     // Held locally; uploaded only when the notice is submitted or the draft saved,
     // so abandoned forms never leave orphaned images on Cloudinary.
-    setImageFile(file);
-    setImageName(file.name);
-    setImagePreview((previous) => {
-      if (previous) URL.revokeObjectURL(previous);
-      return URL.createObjectURL(file);
+    const additions: DraftImage[] = accepted.map((file) => ({
+      id: newDraftImageId(),
+      name: file.name,
+      url: null,
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setDraft((d) => {
+      const images = [...d.images, ...additions];
+      const primaryImageId =
+        d.primaryImageId && images.some((image) => image.id === d.primaryImageId)
+          ? d.primaryImageId
+          : (additions[0]?.id ?? null);
+      return { ...d, images, primaryImageId };
+    });
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  function removeDraftImage(id: string) {
+    const target = draft.images.find((image) => image.id === id);
+    if (!target) return;
+    if (target.previewUrl) URL.revokeObjectURL(target.previewUrl);
+    setDraft((d) => {
+      const images = d.images.filter((image) => image.id !== id);
+      const primaryImageId =
+        d.primaryImageId === id ? (images[0]?.id ?? null) : d.primaryImageId;
+      return { ...d, images, primaryImageId };
     });
   }
 
-  async function uploadPendingImage(): Promise<string | null> {
-    if (!imageFile) return draft.image;
-    try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error("Could not read the file."));
-        reader.readAsDataURL(imageFile);
-      });
-      const res = await uploadImageUrl({ data: { dataUrl, fileName: imageFile.name } });
-      if (!res.url) {
-        toast.info(
-          "Image hosting isn't configured yet, so the notice will be saved without an image.",
-        );
-        return null;
+  async function uploadPendingImages(): Promise<{
+    images: string[];
+    primaryImageUrl: string | null;
+  }> {
+    const current = draft.images;
+    const uploadedItems: DraftImage[] = [];
+    const previewsToRevoke: string[] = [];
+    for (const item of current) {
+      if (item.url) {
+        uploadedItems.push(item);
+        continue;
       }
-      setDraft((d) => ({ ...d, image: res.url }));
-      setImageFile(null);
-      setImagePreview((previous) => {
-        if (previous) URL.revokeObjectURL(previous);
-        return null;
-      });
-      toast.success("Image uploaded.");
-      return res.url;
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Image upload failed.");
-      return null;
+      if (!item.file) continue;
+      try {
+        const dataUrl = await readFileAsDataUrl(item.file);
+        const res = await uploadImageUrl({ data: { dataUrl, fileName: item.file.name } });
+        if (!res.url) {
+          throw new Error(
+            "Image hosting isn't configured yet, so images cannot be uploaded right now.",
+          );
+        }
+        if (item.previewUrl) previewsToRevoke.push(item.previewUrl);
+        uploadedItems.push({ ...item, url: res.url, file: null, previewUrl: null });
+      } catch (e) {
+        throw e instanceof Error ? e : new Error("Image upload failed.");
+      }
     }
+    const primary =
+      uploadedItems.find((image) => image.id === draft.primaryImageId) ??
+      uploadedItems[0] ??
+      null;
+    if (uploadedItems.length > 0 && !primary) {
+      throw new Error("Choose a primary image before continuing.");
+    }
+    setDraft((d) => ({
+      ...d,
+      images: uploadedItems,
+      primaryImageId: primary?.id ?? null,
+    }));
+    for (const preview of previewsToRevoke) URL.revokeObjectURL(preview);
+    return {
+      images: uploadedItems.flatMap((image) => (image.url ? [image.url] : [])),
+      primaryImageUrl: primary?.url ?? null,
+    };
   }
 
   if (submitted) {
-    const originalAmount =
-      submitted.amount > NOTICE_FEE ? NOTICE_ORIGINAL_WITH_IMAGE_FEE : NOTICE_ORIGINAL_FEE;
+    const originalAmount = NOTICE_ORIGINAL_FEE;
     return (
       <Shell>
         <div className="mx-auto max-w-xl border border-foreground/80 bg-card px-6 py-12 text-center sm:px-10">
@@ -826,46 +927,102 @@ function PostNotice() {
                 </div>
               </Field>
               <Field
-                id="image"
-                label="Supporting image (optional)"
-                hint={
-                  <>
-                    Uploaded to image hosting; shown on the public notice page. Adds{" "}
-                    <Price current={NOTICE_IMAGE_FEE} original={NOTICE_ORIGINAL_IMAGE_FEE} /> to the
-                    fee.
-                  </>
-                }
+                id="images"
+                label="Notice images (optional)"
+                hint={`Add up to ${MAX_NOTICE_IMAGES} images. The first image becomes the primary image by default; you can change it. The primary image appears on the homepage, and all images appear on the notice page.`}
               >
                 <div className="flex flex-wrap items-center gap-3">
                   <label
-                    htmlFor="image"
-                    className="inline-flex cursor-pointer items-center gap-2 border border-input bg-background px-4 py-2 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                    htmlFor="images"
+                    className={cn(
+                      "inline-flex items-center gap-2 border border-input bg-background px-4 py-2 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground",
+                      draft.images.length >= MAX_NOTICE_IMAGES &&
+                        "pointer-events-none cursor-not-allowed opacity-50",
+                    )}
                   >
                     <Upload className="h-4 w-4" />
-                    Choose image
+                    {draft.images.length >= MAX_NOTICE_IMAGES
+                      ? "Maximum images added"
+                      : draft.images.length > 0
+                        ? "Add more images"
+                        : "Choose images"}
                   </label>
                   <span className="text-xs text-muted-foreground">
-                    {imageName || "No file chosen"}
+                    {draft.images.length} / {MAX_NOTICE_IMAGES} images added
                   </span>
                   <input
                     ref={fileRef}
-                    id="image"
+                    id="images"
                     type="file"
                     accept="image/*"
+                    multiple
+                    disabled={draft.images.length >= MAX_NOTICE_IMAGES}
                     className="sr-only"
-                    onChange={(e) => {
-                      setImageName(e.target.files?.[0]?.name ?? "");
-                      onImagePicked(e.target.files?.[0]);
-                    }}
+                    onChange={(e) => onImagesPicked(e.target.files)}
                   />
                 </div>
               </Field>
-              {(imagePreview ?? draft.image) && (
-                <img
-                  src={imagePreview ?? draft.image ?? undefined}
-                  alt="Attached to this notice"
-                  className="max-h-40 border"
-                />
+              {draft.images.length > 0 && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {draft.images.map((image, index) => {
+                    const isPrimary = image.id === draft.primaryImageId;
+                    return (
+                      <figure
+                        key={image.id}
+                        className={cn(
+                          "overflow-hidden border bg-card",
+                          isPrimary && "border-primary ring-1 ring-primary",
+                        )}
+                      >
+                        <img
+                          src={image.url ?? image.previewUrl ?? ""}
+                          alt={
+                            isPrimary ? "Primary notice image" : `Notice image ${index + 1}`
+                          }
+                          className="h-40 w-full object-cover"
+                        />
+                        <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-2">
+                          <span className="min-w-0 break-words text-xs">
+                            {isPrimary ? (
+                              <span className="inline-flex items-center gap-1 font-medium text-primary">
+                                <Star className="h-3.5 w-3.5 fill-current" />
+                                Primary · shown on homepage
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">
+                                Image {index + 1}
+                                {image.name ? ` · ${image.name}` : ""}
+                              </span>
+                            )}
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1">
+                            {!isPrimary && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => update("primaryImageId", image.id)}
+                              >
+                                Make primary
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                              onClick={() => removeDraftImage(image.id)}
+                              aria-label={`Remove image ${index + 1}`}
+                            >
+                              Remove
+                            </Button>
+                          </span>
+                        </figcaption>
+                      </figure>
+                    );
+                  })}
+                </div>
               )}
             </div>
           )}
@@ -977,8 +1134,7 @@ function PostNotice() {
                   ·
                 </span>
                 <span className="text-muted-foreground">
-                  Optional image:{" "}
-                  <Price current={NOTICE_IMAGE_FEE} original={NOTICE_ORIGINAL_IMAGE_FEE} />
+                  Up to {MAX_NOTICE_IMAGES} images may be attached
                 </span>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
@@ -1012,6 +1168,33 @@ function PostNotice() {
                 <p className="mt-6 whitespace-pre-line break-words font-serif text-lg leading-relaxed">
                   {draft.body}
                 </p>
+                {reviewImages.length > 0 && (
+                  <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                    {reviewImages.map((image, index) => (
+                      <figure
+                        key={image.id}
+                        className={index === 0 && reviewImages.length > 1 ? "sm:col-span-2" : ""}
+                      >
+                        <img
+                          src={image.url ?? image.previewUrl ?? ""}
+                          alt={
+                            index === 0
+                              ? "Primary image attached to this notice"
+                              : `Image ${index + 1} attached to this notice`
+                          }
+                          className={`w-full border object-contain ${
+                            index === 0 ? "max-h-96" : "max-h-60"
+                          }`}
+                        />
+                        {index === 0 && reviewImages.length > 1 && (
+                          <figcaption className="mt-1 text-xs text-muted-foreground">
+                            Primary image · shown on the homepage
+                          </figcaption>
+                        )}
+                      </figure>
+                    ))}
+                  </div>
+                )}
                 <div className="mt-8 text-right text-sm">
                   <p className="font-serif text-base font-semibold">{draft.name}</p>
                   <p className="text-muted-foreground">

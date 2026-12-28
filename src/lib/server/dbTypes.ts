@@ -55,7 +55,10 @@ export type NoticeDoc = {
   contactEmail: string;
   phone: string;
   publicAddress: string;
+  /** Primary image URL, shown on the homepage. */
   imageUrl: string | null;
+  /** All images uploaded with the notice (primary image included); up to 4. */
+  images?: string[];
   /** Optional background colour for the title, as #rrggbb. */
   titleBackground: string | null;
   status: NoticeStatus;

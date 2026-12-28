@@ -86,7 +86,7 @@ Key patterns:
 |---|---|---|
 | `users` | Public accounts | `email`, `passwordHash` (scrypt), `name`, `createdAt` |
 | `admins` | Admin accounts | `email`, `username`, `name`, `passwordHash`, `role` (`super`/`base`), `status` (`active`/`paused`/`revoked`), `createdAt` |
-| `notices` | Notices | `reference`, `ownerUserId`, `category`, `subcategory`, `title`, `body`, `status`, `source` (`newspaper`/`user`), `sourceLanguage`, `translations`, `titleTranslations`, `amount`, `objectionDays`, `publishedAt`, `objectionEndDate`, `reviewedById`, `reviewedByEmail`, `reviewedAt`, `submittedAt`, `updatedAt`, `titleBackground`, `imageUrl` |
+| `notices` | Notices | `reference`, `ownerUserId`, `category`, `subcategory`, `title`, `body`, `status`, `source` (`newspaper`/`user`), `sourceLanguage`, `translations`, `titleTranslations`, `amount`, `objectionDays`, `publishedAt`, `objectionEndDate`, `reviewedById`, `reviewedByEmail`, `reviewedAt`, `submittedAt`, `updatedAt`, `titleBackground`, `imageUrl` (primary image), `images` (up to 4 URLs) |
 | `payments` | Payment attempts | `noticeId`, `userId`, `amount`, `status`, `gateway`, `orderId`, `transactionId`, `refundId`, `refundedAt`, `createdAt` |
 | `sessions` | Admin/user sessions | `_id` = token, `kind`, `subjectId`, `expiresAt` (TTL index) |
 | `activity` | Audit log | `actor`, `action`, `detail`, `at` (bounded to 500 entries, pruned to 100) |
@@ -128,7 +128,7 @@ Created idempotently on connection (`src/lib/server/db.ts`):
 - Filters (state, category, date range, free-text search) run client-side over the loaded rows.
 - Language switch with the reader's preference stored in `localStorage`.
 - Category/subcategory chips, source icon with disclaimer tooltip, city/state and publication date.
-- Cards show at most 400 characters per language plus a **Read more** link to the full notice.
+- Cards show at most 400 characters per language plus a **Read more** link to the full notice. Only the notice's primary image is shown on the homepage.
 
 ### 6.2 Published notices (`/filings`)
 - Server-paginated listing (25 per page, `?page=`), each entry linking to its notice page.
@@ -139,15 +139,15 @@ Created idempotently on connection (`src/lib/server/db.ts`):
 - Status panel: Draft / Awaiting payment / Under review / Approved · Soon to be added to the registry / Published / Revision requested / Rejected, plus review feedback, last reviewer and last-updated timestamp.
 - Language switcher (10 languages; only translated ones enabled), title shown in the selected language when a translation exists.
 - **Print** (prints only the notice, with reference and print timestamp) and **Share** (copies the link and shows a toast; opens the native share sheet when available).
-- Images served through Cloudinary transformations (`f_auto,q_auto,w_900`).
+- All attached images (up to four) are shown on the notice page, with the primary image first; images are served through Cloudinary transformations (`f_auto,q_auto,w_900`).
 - Edge cache header for anonymous visitors.
 
 ### 6.4 Post a notice (`/post-a-notice`)
 Five-step form: Category → Subcategory → Notice → Your details → Review.
-- Category/subcategory pickers, title with **optional background colour** (palette + custom picker, rendered on the notice), state, city, full text, objection period (presets or custom, minimum 1 day, no upper cap), optional image, publisher details, declaration checkboxes.
+- Category/subcategory pickers, title with **optional background colour** (palette + custom picker, rendered on the notice), state, city, full text, objection period (presets or custom, minimum 1 day, no upper cap), up to four optional images with a user-selectable primary image (first upload is primary by default), publisher details, declaration checkboxes.
 - **Save draft** at any step; drafts appear on the profile and can be edited or deleted.
 - Completed steps in the progress bar are clickable to go back.
-- Fee is computed server-side (base fee + image fee); a live-gateway price is shown for real payments.
+- Fee is a flat server-side amount (images are included); a live-gateway price is shown for real payments. Submissions with images but no valid primary image are rejected server-side.
 - Submitting converts a resumed draft/unpaid notice in place (no duplicate records).
 
 ### 6.5 Profile (`/profile`)
@@ -207,7 +207,7 @@ Five-step form: Category → Subcategory → Notice → Your details → Review.
 - **Return flow:** `return_url = {PUBLIC_BASE_URL}/profile?verify={orderId}`; the profile verifies the payment automatically on return (and cleans the URL). A manual "I have paid — verify payment" button exists as fallback.
 - **Webhook:** `POST /api/cashfree/webhook`, configured at Cashfree as `NOTIFY_URL` (the `notify_url` is sent with each order). It verifies `x-webhook-signature = base64(HMAC-SHA256(timestamp + rawBody, clientSecret))` with the secret of the payment's environment, checks the amount against the stored payment, and is idempotent. Invalid signature → 401; null/non-object JSON → 400; oversized body → 413.
 - **Refunds:** `POST /orders/{order_id}/refunds` with `refund_amount`, `refund_id`, `refund_note`; a 409 is treated as already refunded.
-- Fees: ₹499 per notice (original ₹999), plus ₹99 when an image is attached (original ₹300); ₹598 total with an image (original ₹1,299). The live gateway charges the current discounted fee.
+- Fees: a flat ₹499 per notice (original ₹999), including up to four attached images. Image uploads have no extra charge. The live gateway charges the current discounted fee.
 - Payments are only accepted with a `PUBLIC_BASE_URL` that is a real public origin (Cashfree rejects localhost).
 - `PUBLIC_BASE_URL` is currently set to https://www.legalnoticeboard.com.
 
@@ -236,7 +236,7 @@ Five-step form: Category → Subcategory → Notice → Your details → Review.
 
 ### Other measures
 - CSRF middleware on server functions.
-- Image uploads require login, accept only PNG/JPEG/WebP/GIF data URLs under 5 MB.
+- Image uploads require login, accept only PNG/JPEG/WebP/GIF data URLs under 5 MB, and a notice accepts at most four images with one designated primary image.
 - Redirect parameters only accept same-site paths.
 - `/admin` is kept out of public navigation (no link from the footer or auth pages).
 - Secrets only in `.env` (git-ignored) and server-only modules under `src/lib/server/`.
@@ -298,7 +298,7 @@ Recorded in `roadmap.md` under "SEO (planned, revisit before public launch)". Su
   - unapprove → notice returns to the queue
   - draft save → edit (prefilled) → delete via confirmation dialog
   - unpaid notice edit → payment screen, no free review bypass
-  - image upload (Cloudinary), deferred until submit
+  - image upload (Cloudinary, up to 4 per notice), deferred until submit
   - webhook: valid signature → paid; amount mismatch → ignored; `null` body → 400; bad signature → 401
   - rate limiting (6th admin login attempt blocked)
   - homepage pagination, print CSS, Share copies the link

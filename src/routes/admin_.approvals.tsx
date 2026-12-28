@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { ManagementLayout } from "@/components/site/ManagementLayout";
 import { getCurrentAdmin, adminLogout } from "@/lib/api/authFns";
 import { adminQueue, adminDecide, type NoticePublic } from "@/lib/api/noticesFns";
+import { orderedNoticeImages } from "@/lib/notice-images";
 import { formatIstDateTime, formatIstLong, LANGUAGE_LABELS, type TranslationLanguage, readableTextColor } from "@/lib/util";
 import { categoryLabel } from "@/lib/notices";
 import { Input } from "@/components/ui/input";
@@ -54,6 +55,9 @@ function ApprovalQueue() {
 
   const rows = data ?? [];
   const selected = rows.find((n) => n.id === selectedId) ?? null;
+  const selectedImages = selected
+    ? orderedNoticeImages(selected.images, selected.imageUrl)
+    : [];
 
   async function decide(decision: "approve" | "publish" | "revision" | "reject") {
     if (!selected) return;
@@ -191,12 +195,27 @@ function ApprovalQueue() {
               <p className="mt-4 whitespace-pre-line break-words font-serif text-lg leading-relaxed">
                 {selected.body}
               </p>
-              {selected.imageUrl && (
-                <img
-                  src={selected.imageUrl}
-                  alt="Attached to this notice"
-                  className="mt-4 max-h-60 border"
-                />
+              {selectedImages.length > 0 && (
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {selectedImages.map((url, index) => (
+                    <figure key={`${url}-${index}`}>
+                      <img
+                        src={url}
+                        alt={
+                          index === 0
+                            ? "Primary image attached to this notice"
+                            : `Image ${index + 1} attached to this notice`
+                        }
+                        className="max-h-60 w-full border object-contain"
+                      />
+                      {index === 0 && selectedImages.length > 1 && (
+                        <figcaption className="mt-1 text-xs text-muted-foreground">
+                          Primary image
+                        </figcaption>
+                      )}
+                    </figure>
+                  ))}
+                </div>
               )}
               {selected.previousNoticeId && (
                 <p className="mt-4 text-sm">

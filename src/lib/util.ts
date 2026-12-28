@@ -71,18 +71,10 @@ export function formatIstDateTime(d: Date): string {
   return d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
 }
 
-/** Current publication fee for a notice (discounted from NOTICE_ORIGINAL_FEE). */
+/** Current flat publication fee for a notice (discounted from NOTICE_ORIGINAL_FEE). */
 export const NOTICE_FEE = 499;
 /** Original undiscounted publication fee, shown struck through in the UI. */
 export const NOTICE_ORIGINAL_FEE = 999;
-/** Current add-on fee when a supporting image is attached. */
-export const NOTICE_IMAGE_FEE = 99;
-/** Original undiscounted image add-on fee, shown struck through in the UI. */
-export const NOTICE_ORIGINAL_IMAGE_FEE = 300;
-/** Current total fee for a notice with a supporting image. */
-export const NOTICE_WITH_IMAGE_FEE = NOTICE_FEE + NOTICE_IMAGE_FEE;
-/** Original total fee for a notice with a supporting image. */
-export const NOTICE_ORIGINAL_WITH_IMAGE_FEE = NOTICE_ORIGINAL_FEE + NOTICE_ORIGINAL_IMAGE_FEE;
 
 /** Validates an optional #rrggbb colour, returning null when absent or invalid. */
 export function normalizeHexColor(value: string | null | undefined): string | null {

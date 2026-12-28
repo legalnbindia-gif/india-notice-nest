@@ -599,7 +599,9 @@ function ProfilePage() {
                             </span>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs">₹{n.amount}</td>
+                        <td className="whitespace-nowrap px-3 py-3 text-xs">
+                          ₹{n.status === "pending_payment" ? NOTICE_FEE : n.amount}
+                        </td>
                         <td className="whitespace-nowrap px-3 py-3 text-xs text-muted-foreground">
                           {formatIstDateTime(new Date(n.updatedAt))}
                         </td>
@@ -638,7 +640,7 @@ function ProfilePage() {
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
                                 <DropdownMenuItem onSelect={() => pay(n.id)}>
-                                  Pay ₹{n.amount} · Cashfree
+                                  Pay ₹{NOTICE_FEE} · Cashfree
                                 </DropdownMenuItem>
                                 {pendingPayment && (
                                   <DropdownMenuItem
@@ -749,7 +751,9 @@ function ProfilePage() {
                       Soon to be added to the registry
                     </span>
                   )}
-                  <span className="border border-border px-2 py-1">Fee: ₹{n.amount}</span>
+                  <span className="border border-border px-2 py-1">
+                    Fee: ₹{n.status === "pending_payment" ? NOTICE_FEE : n.amount}
+                  </span>
                   {n.translationsError && (
                     <span className="border border-border px-2 py-1 text-muted-foreground">
                       Translation pending
@@ -793,7 +797,7 @@ function ProfilePage() {
                       disabled={busy || payBusy}
                       onClick={() => pay(n.id)}
                     >
-                      Pay ₹{n.amount} · Cashfree
+                      Pay ₹{NOTICE_FEE} · Cashfree
                     </Button>
                     {pendingGatewayPayments.get(n.id) && (
                       <div className="grid gap-1">

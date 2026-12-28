@@ -203,7 +203,7 @@ export const TERMS: LegalDocument = {
       heading: "11. Fees, Payments and Refunds for Notices",
       blocks: [
         {
-          p: "Fees for publishing a notice are shown in the posting process before you pay. They depend on the service you choose (for example, whether you attach a supporting image). Saving a draft is free.",
+          p: "Fees for publishing a notice are shown in the posting process before you pay. Up to four images may be attached to a notice at no extra charge. Saving a draft is free.",
         },
         {
           p: "Payments are processed by third-party payment providers. We do not receive or store your card number, banking password, PIN or OTP.",

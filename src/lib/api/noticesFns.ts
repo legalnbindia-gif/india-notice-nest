@@ -24,7 +24,8 @@ import {
   ACTIVITY_LIMIT,
   type NoticeFilter,
 } from "../server/store";
-import { normalizeAddress, normalizeHexColor, NOTICE_FEE, NOTICE_IMAGE_FEE, objectionEndDate, referenceGenerate, istDateKey } from "../util";
+import { normalizeAddress, normalizeHexColor, NOTICE_FEE, objectionEndDate, referenceGenerate, istDateKey } from "../util";
+import { normalizeStoredNoticeImages, validateNoticeImageSelection } from "../notice-images";
 import { previewNoticeTexts } from "../notice-preview";
 import { cashfreeConfigured, createCashfreeOrder } from "../server/cashfree";
 import type { AdminDoc, NoticeDoc, NoticeStatus } from "../server/dbTypes";
@@ -53,7 +54,8 @@ export type SubmitNoticeInput = {
   registration: string;
   phone: string;
   publicAddress: string;
-  imageUrl: string | null;
+  images: string[];
+  primaryImageUrl: string | null;
   titleBackground?: string | null;
   kind?: "Original" | "Correction" | "Retraction";
   previousNoticeId?: string;
@@ -77,7 +79,10 @@ export type NoticePublic = {
   registration: string;
   contactEmail: string | null;
   publicAddress: string | null;
+  /** Primary image URL, shown on the homepage. */
   imageUrl: string | null;
+  /** All images attached to the notice, including the primary image. */
+  images: string[];
   titleBackground: string | null;
   status: NoticeStatus;
   source: "newspaper" | "user";
@@ -104,6 +109,7 @@ export type NoticePublic = {
 };
 
 export function toPublic(n: NoticeDoc, isOwnerOrAdmin: boolean): NoticePublic {
+  const gallery = normalizeStoredNoticeImages(n.images, n.imageUrl);
   return {
     id: n._id,
     reference: n.reference,
@@ -120,7 +126,8 @@ export function toPublic(n: NoticeDoc, isOwnerOrAdmin: boolean): NoticePublic {
     registration: n.registration,
     contactEmail: isOwnerOrAdmin ? n.contactEmail : n.status === "published" ? n.contactEmail : null,
     publicAddress: n.status === "published" ? n.publicAddress || null : null,
-    imageUrl: n.imageUrl,
+    imageUrl: gallery.primaryImageUrl,
+    images: gallery.images,
     titleBackground: n.titleBackground ?? null,
     status: n.status,
     source: n.source ?? "user",
@@ -162,7 +169,7 @@ export function toPublicPreview(n: NoticeDoc, isOwnerOrAdmin: boolean): NoticePu
 // Public list and publisher read models are cached for an hour in preview form;
 // writes invalidate these keys (see invalidatePublicCache in store.ts). Full
 // notice pages are read directly so long notice bodies never sit in Redis.
-const publisherCacheKey = (userId: string) => `lnb:publisher:v2:${userId}`;
+const publisherCacheKey = (userId: string) => `lnb:publisher:v3:${userId}`;
 // A notice may be edited while it is a draft, unpaid, or sent back for revision.
 const EDITABLE_STATUSES: NoticeStatus[] = ["draft", "pending_payment", "revision_requested"];
 const isEditable = (status: NoticeStatus) => EDITABLE_STATUSES.includes(status);
@@ -205,7 +212,8 @@ export const submitNotice = createServerFn({ method: "POST" })
     if (!user) throw new Error("Please log in again.");
 
     const objectionDays = Number(data.objectionDays);
-    const amount = NOTICE_FEE + (data.imageUrl ? NOTICE_IMAGE_FEE : 0);
+    const amount = NOTICE_FEE;
+    const gallery = validateNoticeImageSelection(data.images, data.primaryImageUrl);
     const fields = {
       category: data.category,
       subcategory: data.subcategory ?? "",
@@ -220,7 +228,8 @@ export const submitNotice = createServerFn({ method: "POST" })
       contactEmail: user.email,
       phone: data.phone,
       publicAddress: normalizeAddress(data.publicAddress),
-      imageUrl: data.imageUrl ?? null,
+      imageUrl: gallery.primaryImageUrl,
+      images: gallery.images,
       titleBackground: normalizeHexColor(data.titleBackground),
     };
 
@@ -319,6 +328,7 @@ export const saveDraft = createServerFn({ method: "POST" })
     if (!user) throw new Error("Please log in again.");
 
     const objectionDays = Number(data.objectionDays);
+    const gallery = validateNoticeImageSelection(data.images, data.primaryImageUrl);
     const fields = {
       category: data.category ?? "",
       subcategory: data.subcategory ?? "",
@@ -333,7 +343,8 @@ export const saveDraft = createServerFn({ method: "POST" })
       contactEmail: user.email,
       phone: data.phone ?? "",
       publicAddress: normalizeAddress(data.publicAddress ?? ""),
-      imageUrl: data.imageUrl ?? null,
+      imageUrl: gallery.primaryImageUrl,
+      images: gallery.images,
       titleBackground: normalizeHexColor(data.titleBackground),
     };
 
@@ -342,12 +353,10 @@ export const saveDraft = createServerFn({ method: "POST" })
       if (!existing || existing.ownerUserId !== userId || !isEditable(existing.status)) {
         throw new Error("Notice not found.");
       }
-      // An unpaid notice's listed fee follows its image.
+      // A pending payment always uses the current flat publication fee.
       await updateNotice(
         existing._id,
-        existing.status === "pending_payment"
-          ? { ...fields, amount: NOTICE_FEE + (fields.imageUrl ? NOTICE_IMAGE_FEE : 0) }
-          : fields,
+        existing.status === "pending_payment" ? { ...fields, amount: NOTICE_FEE } : fields,
       );
       return { id: existing._id };
     }
@@ -428,7 +437,10 @@ export const startPayment = createServerFn({ method: "POST" })
     }
 
     const orderId = `order_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
-    const chargeAmount = notice.amount;
+    const chargeAmount = NOTICE_FEE;
+    if (notice.amount !== chargeAmount) {
+      await updateNotice(notice._id, { amount: chargeAmount });
+    }
 
     // Create the gateway order first: if Cashfree fails, no pending payment is left behind.
     const order = await createCashfreeOrder({
@@ -542,6 +554,7 @@ export const createLinkedNotice = createServerFn({ method: "POST" })
       phone: prev.phone,
       publicAddress: prev.publicAddress,
       imageUrl: null,
+      images: [],
       titleBackground: null,
       status: "pending_payment",
       source: "user",
@@ -638,7 +651,7 @@ export const listPublicNotices = createServerFn({ method: "GET" })
     const offset = Math.max(0, Math.floor(data.offset ?? 0));
     const limit = data.limit && data.limit > 0 ? Math.min(500, Math.floor(data.limit)) : 50;
     // One compact preview entry per page/filter combination instead of the whole registry.
-    const key = `lnb:public:list:v2:${offset}:${limit}:${data.category ?? ""}:${data.state ?? ""}:${data.from ?? ""}:${data.to ?? ""}`;
+    const key = `lnb:public:list:v3:${offset}:${limit}:${data.category ?? ""}:${data.state ?? ""}:${data.from ?? ""}:${data.to ?? ""}`;
 
     return cacheGetOrSet(key, DEFAULT_CACHE_TTL_SECONDS, async () => {
       const store = await getStore();

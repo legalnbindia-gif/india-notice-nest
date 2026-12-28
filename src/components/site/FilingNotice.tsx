@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ManagementLayout } from "@/components/site/ManagementLayout";
 import { ReadMoreText } from "@/components/site/ReadMoreText";
 import type { NoticePublic } from "@/lib/api/noticesFns";
+import { orderedNoticeImages } from "@/lib/notice-images";
 import { categoryLabel } from "@/lib/notices";
 import { SOURCE_DISCLAIMER } from "@/lib/registry-demo";
 import {
@@ -35,6 +36,7 @@ export function FilingNotice({
       : (notice.translations[lang] ?? (lang === "en" ? notice.body : null));
   const shownTitle =
     lang === originalLanguage ? notice.title : (notice.titleTranslations[lang] ?? notice.title);
+  const images = orderedNoticeImages(notice.images, notice.imageUrl);
 
   return (
     <ManagementLayout>
@@ -123,13 +125,33 @@ export function FilingNotice({
           </p>
         )}
 
-        {notice.imageUrl && (
-          <img
-            src={optimizedImageUrl(notice.imageUrl) ?? notice.imageUrl}
-            alt="Attached to this notice"
-            loading="lazy"
-            className="mt-6 max-h-80 border"
-          />
+        {images.length > 0 && (
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            {images.map((url, index) => (
+              <figure
+                key={`${url}-${index}`}
+                className={index === 0 && images.length > 1 ? "sm:col-span-2" : ""}
+              >
+                <img
+                  src={optimizedImageUrl(url, index === 0 ? 900 : 600) ?? url}
+                  alt={
+                    index === 0
+                      ? "Primary image attached to this notice"
+                      : `Image ${index + 1} attached to this notice`
+                  }
+                  loading="lazy"
+                  className={`w-full border object-contain ${
+                    index === 0 ? "max-h-96" : "max-h-60"
+                  }`}
+                />
+                {index === 0 && images.length > 1 && (
+                  <figcaption className="mt-1 text-xs text-muted-foreground">
+                    Primary image · shown on the homepage
+                  </figcaption>
+                )}
+              </figure>
+            ))}
+          </div>
         )}
 
         {notice.previousNoticeId && (
