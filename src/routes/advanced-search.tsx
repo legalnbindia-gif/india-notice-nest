@@ -12,16 +12,21 @@ import {
 } from "@/components/ui/select";
 import { CalendarFilter, SearchFilter } from "@/components/site/RegistryFilters";
 import { SiteFooter, SiteMasthead } from "@/components/site/SiteFooter";
-import { NOTICE_TAXONOMY, TAXONOMY_GROUPS } from "@/lib/notice-taxonomy";
-import { INDIAN_STATES } from "@/lib/notices";
+import { publicFilterFacets } from "@/lib/api/noticesFns";
 import type { RegistrySearch } from "@/lib/registry-demo";
 
 const TITLE = "Advanced notice search — Legal Notice Board";
 const DESCRIPTION =
   "Search Indian public notices by words, exact phrases, state, city, category, sub-category, source and publication date.";
 
+const SOURCE_LABELS: Record<string, string> = {
+  user: "User submitted",
+  newspaper: "Newspaper-sourced",
+};
+
 export const Route = createFileRoute("/advanced-search")({
   staticData: { sitemap: true },
+  loader: async () => publicFilterFacets(),
   head: () => ({
     meta: [
       { title: TITLE },
@@ -47,6 +52,7 @@ function Row({ label, hint, children }: { label: string; hint: string; children:
 
 function AdvancedSearch() {
   const navigate = useNavigate();
+  const facets = Route.useLoaderData();
   const [f, setF] = useState<Required<RegistrySearch>>({
     q: "", state: "", category: "", period: "", from: "", to: "",
     all: "", exact: "", any: "", none: "", subcategory: "", source: "", city: "", id: "",
@@ -55,7 +61,7 @@ function AdvancedSearch() {
   const text = (k: keyof RegistrySearch, label: string) => (
     <Input id={k} aria-label={label} value={f[k]} onChange={(e) => set(k)(e.target.value)} className="bg-card" />
   );
-  const subs = NOTICE_TAXONOMY.find((g) => g.name === f.category)?.subcategories ?? [];
+  const subs = facets.subcategories[f.category] ?? [];
   const invalid = Boolean(f.from && f.to && f.from > f.to);
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -79,14 +85,19 @@ function AdvancedSearch() {
           <Row label="notice ID:" hint="The reference number, e.g. LNB-2026-004812">{text("id", "Notice ID")}</Row>
           <h2 className="mt-8 border-b border-foreground pb-2 font-serif text-lg font-semibold">Then narrow your results by…</h2>
           <Row label="state:" hint="Notices published for a particular state.">
-            <SearchFilter label="State" value={f.state} options={INDIAN_STATES} onChange={set("state")} />
+            <SearchFilter
+              label="State"
+              value={f.state}
+              options={facets.states}
+              onChange={set("state")}
+            />
           </Row>
           <Row label="city:" hint="Town or city named in the notice.">{text("city", "City")}</Row>
           <Row label="category:" hint="The broad type of notice.">
             <SearchFilter
               label="Category"
               value={f.category}
-              options={TAXONOMY_GROUPS}
+              options={facets.categories}
               onChange={(v) => setF((p) => ({ ...p, category: v, subcategory: "" }))}
             />
           </Row>
@@ -104,8 +115,11 @@ function AdvancedSearch() {
               <SelectTrigger aria-label="Source" className="h-10 w-full bg-card"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="any">Any source</SelectItem>
-                <SelectItem value="user">User submitted</SelectItem>
-                <SelectItem value="newspaper">Newspaper-sourced</SelectItem>
+                {facets.sources.map((source) => (
+                  <SelectItem key={source} value={source}>
+                    {SOURCE_LABELS[source] ?? source}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </Row>

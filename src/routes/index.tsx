@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RegistryHome } from "@/components/site/RegistryHome";
-import { listPublicNotices } from "@/lib/api/noticesFns";
+import { listPublicNotices, publicFilterFacets } from "@/lib/api/noticesFns";
 import { parseRegistrySearch } from "@/lib/registry-demo";
 
 const TITLE = "Legal Notice Board — Public notices across India";
@@ -17,8 +17,11 @@ export const Route = createFileRoute("/")({
   loader: async () => {
     // The total is deliberately not returned: the public homepage must not
     // expose the size of the registry, not even in the hydration payload.
-    const { rows } = await listPublicNotices({ data: { limit: INITIAL_NOTICES } });
-    return { notices: rows };
+    const [{ rows }, filterFacets] = await Promise.all([
+      listPublicNotices({ data: { limit: INITIAL_NOTICES } }),
+      publicFilterFacets(),
+    ]);
+    return { notices: rows, filterFacets };
   },
   head: () => ({
     meta: [
@@ -35,12 +38,13 @@ export const Route = createFileRoute("/")({
 
 function Page() {
   const search = Route.useSearch();
-  const { notices } = Route.useLoaderData();
+  const { notices, filterFacets } = Route.useLoaderData();
   return (
     <RegistryHome
       key={JSON.stringify(search)}
       initial={search}
       realNotices={notices}
+      filterFacets={filterFacets}
       includeDemo={false}
       loadMoreNotices={async (offset) => {
         const page = await listPublicNotices({ data: { offset, limit: MORE_NOTICES } });

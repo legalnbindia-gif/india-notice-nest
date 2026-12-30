@@ -21,10 +21,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { SearchFilter } from "@/components/site/RegistryFilters";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { Price } from "@/components/site/Price";
-import { TAXONOMY_GROUPS } from "@/lib/notice-taxonomy";
 import { NoticeTranslation } from "@/components/site/NoticeTranslation";
-import { INDIAN_STATES } from "@/lib/notices";
 import { noticePreviewText, noticeTextTruncated } from "@/lib/notice-preview";
+import type { PublicFilterFacets } from "@/lib/public-facets";
 import {
   NOTICE_FEE,
   NOTICE_ORIGINAL_FEE,
@@ -168,11 +167,14 @@ function toRegistryItem(n: NoticePublic, today: string, position: number): Regis
 export function RegistryHome({
   initial = {},
   realNotices = [],
+  filterFacets,
   includeDemo = true,
   loadMoreNotices,
 }: {
   initial?: RegistrySearch;
   realNotices?: NoticePublic[];
+  /** States, categories and sources that exist in published notices. */
+  filterFacets: PublicFilterFacets;
   /** When false, only real notices are shown (no fictional samples). */
   includeDemo?: boolean;
   /** Fetches the next page of real notices when the user loads more. */
@@ -371,11 +373,16 @@ export function RegistryHome({
                 className="h-10 bg-card pl-9"
               />
             </div>
-            <SearchFilter label="State" value={state} options={INDIAN_STATES} onChange={setState} />
+            <SearchFilter
+              label="State"
+              value={state}
+              options={filterFacets.states}
+              onChange={setState}
+            />
             <SearchFilter
               label="Category"
               value={category}
-              options={TAXONOMY_GROUPS}
+              options={filterFacets.categories}
               onChange={setCategory}
             />
             <Select

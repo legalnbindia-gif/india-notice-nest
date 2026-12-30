@@ -27,6 +27,7 @@ import {
 import { normalizeAddress, normalizeHexColor, NOTICE_FEE, objectionEndDate, referenceGenerate, istDateKey } from "../util";
 import { normalizeStoredNoticeImages, validateNoticeImageSelection } from "../notice-images";
 import { previewNoticeTexts } from "../notice-preview";
+import { buildPublicFilterFacets, type PublicFilterFacets } from "../public-facets";
 import { cashfreeConfigured, createCashfreeOrder } from "../server/cashfree";
 import type { AdminDoc, NoticeDoc, NoticeStatus } from "../server/dbTypes";
 import { cacheGet, cacheGetOrSet, cacheSet, DEFAULT_CACHE_TTL_SECONDS } from "../server/cache";
@@ -693,6 +694,51 @@ export const publicStats = createServerFn({ method: "GET" }).handler(async () =>
   });
   return { publishedNotices };
 });
+
+/**
+ * Filter dropdown values present in published notices. Only option lists are
+ * returned (no counts), and the entry is invalidated with other public caches.
+ */
+export const publicFilterFacets = createServerFn({ method: "GET" }).handler(async () =>
+  cacheGetOrSet("lnb:public:filters:v1", DEFAULT_CACHE_TTL_SECONDS, loadPublicFilterFacets),
+);
+
+async function loadPublicFilterFacets(): Promise<PublicFilterFacets> {
+  const store = await getStore();
+  const [stateRows, categoryRows, sourceRows] = await Promise.all([
+    store.notices.aggregate([
+      { $match: { status: "published" } },
+      { $group: { _id: "$state", n: { $sum: 1 } } },
+    ]),
+    store.notices.aggregate([
+      { $match: { status: "published" } },
+      { $group: { _id: "$category", n: { $sum: 1 } } },
+    ]),
+    store.notices.aggregate([
+      { $match: { status: "published" } },
+      { $group: { _id: "$source", n: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const value = (row: Record<string, unknown>) => String(row["_id"] ?? "");
+  const categories = [...new Set(categoryRows.map(value).filter(Boolean))];
+  const subcategoryGroups = await Promise.all(
+    categories.map(async (category) => {
+      const rows = await store.notices.aggregate([
+        { $match: { status: "published", category } },
+        { $group: { _id: "$subcategory", n: { $sum: 1 } } },
+      ]);
+      return rows.map((row) => ({ category, subcategory: value(row) }));
+    }),
+  );
+
+  return buildPublicFilterFacets({
+    states: stateRows.map(value),
+    categories,
+    subcategories: subcategoryGroups.flat(),
+    sources: sourceRows.map(value),
+  });
+}
 
 // ---------- Admin ----------
 
