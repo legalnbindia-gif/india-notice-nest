@@ -4,10 +4,14 @@
  *
  * Usage:
  *   node scripts/import-notices.mjs                     # import everything, translate missing languages
+ *   node scripts/import-notices.mjs real_data/other.json # import another file (array or { notices: [...] })
  *   node scripts/import-notices.mjs --limit 5           # try a handful first
  *   node scripts/import-notices.mjs --no-translate      # import text only
  *   node scripts/import-notices.mjs --force             # re-translate even when translations exist
  *   node scripts/import-notices.mjs --dry-run           # print what would happen, write nothing
+ *
+ * Every imported notice gets body translations and title translations for all
+ * nine other languages (the original language is stored in body/title).
  *
  * Requires MONGODB_URI in .env (or the environment). Translations are
  * checkpointed per notice, so re-running resumes where it stopped.
@@ -17,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DATA_FILE = path.join(ROOT, "real_data", "ht_delhi_legal_notices.json");
+const DEFAULT_DATA_FILE = path.join(ROOT, "real_data", "ht_delhi_legal_notices.json");
 const LANGUAGES = ["en", "hi", "mr", "ur", "te", "gu", "bn", "kn", "pa", "ta"];
 const CHUNK_LIMIT = 1400;
 const REQUEST_GAP_MS = 300;
@@ -44,6 +48,9 @@ function loadEnv() {
 const args = process.argv.slice(2);
 const limitArg = args.indexOf("--limit");
 const LIMIT = limitArg >= 0 ? Number(args[limitArg + 1]) || 0 : 0;
+const limitValueIndex = limitArg >= 0 ? limitArg + 1 : -1;
+const fileArg = args.find((arg, index) => !arg.startsWith("--") && index !== limitValueIndex);
+const DATA_FILE = fileArg ? path.resolve(ROOT, fileArg) : DEFAULT_DATA_FILE;
 const TRANSLATE = !args.includes("--no-translate");
 const FORCE = args.includes("--force");
 const DRY_RUN = args.includes("--dry-run");
@@ -115,8 +122,39 @@ function publicationCity(publication) {
   return match?.[1]?.trim() || "New Delhi";
 }
 
+/** State for an edition city; an explicit `state` field on the item wins. */
+const CITY_STATE = {
+  "New Delhi": "Delhi",
+  Delhi: "Delhi",
+  Ahmedabad: "Gujarat",
+  Mumbai: "Maharashtra",
+  Goa: "Goa",
+  Pune: "Maharashtra",
+  Bengaluru: "Karnataka",
+  Chennai: "Tamil Nadu",
+  Bhopal: "Madhya Pradesh",
+  Hyderabad: "Telangana",
+  Kolkata: "West Bengal",
+  Kochi: "Kerala",
+  Jaipur: "Rajasthan",
+  Lucknow: "Uttar Pradesh",
+  Chandigarh: "Chandigarh",
+};
+
+function publicationState(item, city) {
+  if (typeof item.state === "string" && item.state.trim()) return item.state.trim();
+  const state = CITY_STATE[city];
+  if (!state) {
+    throw new Error(
+      `Unknown state for ${city} (${item.id}). Add a "state" field to the notice item.`,
+    );
+  }
+  return state;
+}
+
 function toDoc(item) {
   const publishedAt = new Date(`${item.date}T00:00:00+05:30`);
+  const city = publicationCity(item.publication);
   return {
     _id: item.id,
     reference: item.id,
@@ -124,8 +162,8 @@ function toDoc(item) {
     category: item.category,
     subcategory: item.subcategory ?? "",
     title: item.title?.trim() || item.subcategory?.trim() || item.category || "(Untitled notice)",
-    city: publicationCity(item.publication),
-    state: "Delhi",
+    city,
+    state: publicationState(item, city),
     body: item.full_text ?? "",
     objectionDays: 0,
     publisherName: item.publication || "Hindustan Times",
@@ -144,6 +182,40 @@ function toDoc(item) {
   };
 }
 
+/** Clears public read-model keys in Redis REST after a write, like the app store does. */
+async function invalidatePublicCache(env) {
+  const url = env.REDIS_REST_URL || env.UPSTASH_REDIS_REST_URL;
+  const token = env.REDIS_REST_TOKEN || env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return;
+  const command = async (cmd) => {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(cmd),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json.result ?? null;
+    } catch {
+      return null;
+    }
+  };
+  for (const prefix of ["lnb:public:", "lnb:notice:", "lnb:publisher:", "lnb:stats:"]) {
+    let cursor = "0";
+    do {
+      const page = await command(["SCAN", cursor, "MATCH", `${prefix}*`, "COUNT", 100]);
+      if (!Array.isArray(page)) break;
+      cursor = page[0];
+      if (page[1]?.length) await command(["DEL", ...page[1]]);
+    } while (cursor !== "0");
+  }
+}
+
 async function main() {
   const env = { ...loadEnv(), ...process.env };
   if (!env.MONGODB_URI) {
@@ -152,7 +224,8 @@ async function main() {
   }
 
   const data = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
-  const items = (data.notices ?? []).slice(0, LIMIT > 0 ? LIMIT : undefined);
+  const allItems = Array.isArray(data) ? data : (data.notices ?? []);
+  const items = allItems.slice(0, LIMIT > 0 ? LIMIT : undefined);
   console.log(`Importing ${items.length} notices from ${path.basename(DATA_FILE)}${DRY_RUN ? " (dry run)" : ""}`);
 
   const { MongoClient } = await import("mongodb");
@@ -164,7 +237,11 @@ async function main() {
   const collection = client.db().collection("notices");
 
   if (DEDUPE) {
-    const all = await collection.find({ _id: /^HT-DEL-/ }).sort({ _id: 1 }).toArray();
+    const idPrefix = items[0]?.id ? `${items[0].id.split("-").slice(0, 2).join("-")}-` : "HT-DEL-";
+    const all = await collection
+      .find({ _id: { $regex: `^${idPrefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}` } })
+      .sort({ _id: 1 })
+      .toArray();
     const seen = new Set();
     const repeated = [];
     for (const doc of all) {
@@ -175,6 +252,7 @@ async function main() {
     }
     if (repeated.length > 0 && !DRY_RUN) {
       await collection.deleteMany({ _id: { $in: repeated } });
+      await invalidatePublicCache(env);
     }
     console.log(
       `Deduplicated: ${repeated.length} repeated notice(s) ${DRY_RUN ? "would be" : ""} removed${repeated.length ? `: ${repeated.join(", ")}` : ""}.`,
@@ -235,19 +313,24 @@ async function main() {
         translated += 1;
       }
 
-      // Non-English titles need translating too, or English readers see Hindi.
+      // Translate titles into every other language too, for English and non-English notices.
       let titleTranslations = null;
-      if (TRANSLATE && sourceLanguage !== "en") {
+      let titleError = null;
+      if (TRANSLATE) {
         for (const lang of targets) {
           if (!FORCE && existing?.titleTranslations?.[lang]) continue;
           try {
             titleTranslations ??= { ...(existing?.titleTranslations ?? {}) };
             titleTranslations[lang] = await translateText(doc.title, sourceLanguage, lang);
           } catch (error) {
-            console.warn(`  ! ${doc._id}: ${lang} title translation failed`);
+            titleError = error instanceof Error ? error.message : "translation failed";
+            console.warn(`  ! ${doc._id}: ${lang} title translation failed (${titleError})`);
           }
         }
       }
+      const combinedError =
+        [translationsError, titleError && `title: ${titleError}`].filter(Boolean).join("; ") ||
+        null;
 
       const set = { ...doc };
       const setOnInsert = {
@@ -257,7 +340,10 @@ async function main() {
       };
       if (translations) {
         set.translations = translations;
-        set.translationsError = translationsError;
+        set.translationsError = combinedError;
+        set.updatedAt = new Date();
+      } else if (titleTranslations) {
+        set.translationsError = combinedError;
         set.updatedAt = new Date();
       } else if (!existing) {
         setOnInsert.translations = {};
@@ -276,7 +362,7 @@ async function main() {
       if (existing) updated += 1;
       else inserted += 1;
       if (!shouldTranslate) skipped += 1;
-      if (translationsError) failed += 1;
+      if (combinedError) failed += 1;
 
       if ((index + 1) % 5 === 0 || index === items.length - 1) {
         console.log(`  ${index + 1}/${items.length} · inserted ${inserted}, updated ${updated}, translated ${translated}`);
@@ -286,6 +372,7 @@ async function main() {
     await client.close();
   }
 
+  if (!DRY_RUN) await invalidatePublicCache(env);
   console.log(
     `Done. inserted ${inserted}, updated ${updated}, skipped (already translated) ${skipped}, translated ${translated}, with translation errors ${failed}.`,
   );

@@ -27,11 +27,7 @@ export const TERMS: LegalDocument = {
   intro: [
     { p: "Welcome to Raghavy Foundation." },
     {
-      p: "Raghavy Foundation is a Section 8 non-profit organisation working in education, creativity, arts, performing arts, culture and community development.",
-    },
-    {
-      p: "These Terms & Conditions apply to the websites, platforms and services operated by Raghavy Foundation, including:",
-      ul: COVERED_SITES,
+      p: "These Terms & Conditions apply exclusively to Legal Notice Board (www.legalnoticeboard.com) and its associated platforms and services operated by Raghavy Foundation.",
     },
     {
       p: "By using our websites or services, you agree to these Terms & Conditions. If you do not agree with these terms, please do not use the relevant website or service.",
@@ -281,7 +277,7 @@ export const TERMS: LegalDocument = {
     {
       heading: "17. Governing Law",
       blocks: [
-        { p: "These Terms are governed by the laws of India." },
+        { p: "These Terms are governed by the laws of India in Vadodara Jurisdiction." },
         {
           p: "Any legal matters relating to these Terms will be subject to the applicable courts and laws of India.",
         },
@@ -293,12 +289,11 @@ export const TERMS: LegalDocument = {
     lines: [
       "If you have questions about these Terms & Conditions, our websites or our services, please contact:",
       "Raghavy Foundation",
-      "Section 8 Company / Non-Profit Organisation",
       "Email: contact@raghavy.com",
       "Website: raghavy.com",
       "Address: Rajeshwar Gold, Harni Road, Vadodara-390022, India",
-      "Artsum: www.artsum.in",
-      "Libraryin: www.libraryin.com",
+      // "Artsum: www.artsum.in",
+      // "Libraryin: www.libraryin.com",
       "Legal Notice Board: www.legalnoticeboard.com",
     ],
   },
@@ -312,9 +307,6 @@ export const PRIVACY: LegalDocument = {
     {
       p: "This Privacy Policy explains in simple language how we collect, use, store and protect information when you use our websites and services, including:",
       ul: COVERED_SITES,
-    },
-    {
-      p: "Raghavy Foundation is a Section 8 non-profit organisation working in education, creativity, arts, performing arts, culture and community development.",
     },
     { p: "By using our websites or services, you acknowledge this Privacy Policy." },
   ],
@@ -590,13 +582,12 @@ export const PRIVACY: LegalDocument = {
     lines: [
       "If you have any questions, concerns, requests or complaints about privacy or personal information, please contact:",
       "Raghavy Foundation",
-      "Section 8 Company / Non-Profit Organisation",
       "Email: contact@raghavy.com",
       "Website: raghavy.com",
       "Address: Rajeshwar Gold, Harni Road, Vadodara-390022, India",
       "For questions concerning:",
-      "Artsum: www.artsum.in",
-      "Libraryin: www.libraryin.com",
+      // "Artsum: www.artsum.in",
+      // "Libraryin: www.libraryin.com",
       "Legal Notice Board: www.legalnoticeboard.com",
       "Please include enough information for us to understand your request and respond appropriately.",
     ],

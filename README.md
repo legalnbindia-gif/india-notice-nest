@@ -63,7 +63,7 @@ These are intentional product rules, not incidental implementation details.
 - Demo notices on `RegistryHome` use **bundled reference copy**, never a live translation service. `NoticeTranslation` swaps the displayed language inline; on translated views, hovering or clicking "Translate" reveals the original text. The component resets when the reader changes language so a temporary inline view never overrides the new reader selection. `RegistryHome` stores only the reader's language preference in `localStorage` under `lnb-notice-language`.
 - A real notice page renders **all ten language buttons** from `TRANSLATION_LANGUAGES`, including the original language. A language is enabled when the notice is in that language or a stored translation exists; unavailable buttons stay visible but disabled. The original language defaults to `en`.
 - Runtime translation for submitted notices is best-effort and runs server-side after payment succeeds (and after a revision is resubmitted), from English into the other nine languages using MyMemory. Failure never blocks payment, review, or publication; `translationsError` is stored and shown if a translation is unavailable. Each request sends at most 4,500 characters.
-- The bulk newspaper importer (`scripts/import-notices.mjs`) uses a separate Google translate endpoint and checkpoints translations per notice. It sets `sourceLanguage` to `hi` or `en` from the source data and fills the remaining languages.
+- The bulk newspaper importer (`scripts/import-notices.mjs`) uses a separate Google translate endpoint and checkpoints translations per notice. It sets `sourceLanguage` to `hi` or `en` from the source data. Every imported notice gets body translations in `translations` and title translations in `titleTranslations` for all nine other languages, so every notice is readable in all ten languages; the original stays in `body` and `title`. The importer accepts an optional JSON file path (an array or `{ notices: [...] }`), defaulting to the HT Delhi file.
 
 ### 1.6 Profiles, privacy, and visibility
 
@@ -641,14 +641,14 @@ Copy `.env.example` to `.env` locally; never commit `.env` or any secret. Known 
 
   ```bash
   node scripts/import-notices.mjs
-  node scripts/import-notices.mjs --dry-run
-  node scripts/import-notices.mjs --limit 5
+  node scripts/import-notices.mjs real_data/toi_legal_notices_20261228.json --dry-run
+  node scripts/import-notices.mjs real_data/other.json --limit 5
   node scripts/import-notices.mjs --no-translate
   node scripts/import-notices.mjs --force
   node scripts/import-notices.mjs --dedupe
   ```
 
-  Reads `real_data/ht_delhi_legal_notices.json`; requires `MONGODB_URI` in `.env`/environment; upserts by source `_id`; defaults to translating missing languages via the Google endpoint; checkpoints translations per notice; `--dedupe` removes repeated `HT-DEL-` notices by normalised body text. `--dry-run` writes nothing.
+  With no file argument it reads `real_data/ht_delhi_legal_notices.json`; any other JSON file can be passed as an array or `{ notices: [...] }`. Requires `MONGODB_URI` in `.env`/environment; upserts by source `_id`; sets `sourceLanguage` (`hi` or `en`), `status: "published"` on first insert, city from `publication` brackets, and state from an item `state` field or the edition city (New Delhi/Delhi, Ahmedabad/Gujarat, Mumbai/Maharashtra, Goa/Goa). It translates missing body and title languages via the Google endpoint and checkpoints per notice; `--dedupe` removes repeated notices for the same ID prefix by normalised body text. `--dry-run` writes nothing. Imported notices set `imageUrl` only when the source item has an `image`. After a real import the script clears the public Redis cache prefixes, matching app writes.
 
 - `scripts/seed-base-admins.mjs` is a local-only file and is `.gitignore`d. **Do not commit it** (it may contain credentials).
 - `blog.txt` is a local scratch file currently untracked; **do not commit it**.
