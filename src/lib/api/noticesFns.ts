@@ -641,7 +641,9 @@ export const listPublicNotices = createServerFn({ method: "GET" })
     (d: unknown) =>
       d as {
         category?: string;
+        subcategory?: string;
         state?: string;
+        source?: string;
         from?: string;
         to?: string;
         offset?: number;
@@ -652,13 +654,15 @@ export const listPublicNotices = createServerFn({ method: "GET" })
     const offset = Math.max(0, Math.floor(data.offset ?? 0));
     const limit = data.limit && data.limit > 0 ? Math.min(500, Math.floor(data.limit)) : 50;
     // One compact preview entry per page/filter combination instead of the whole registry.
-    const key = `lnb:public:list:v3:${offset}:${limit}:${data.category ?? ""}:${data.state ?? ""}:${data.from ?? ""}:${data.to ?? ""}`;
+    const key = `lnb:public:list:v3:${offset}:${limit}:${data.category ?? ""}:${data.subcategory ?? ""}:${data.state ?? ""}:${data.source ?? ""}:${data.from ?? ""}:${data.to ?? ""}`;
 
     return cacheGetOrSet(key, DEFAULT_CACHE_TTL_SECONDS, async () => {
       const store = await getStore();
       const query: Record<string, unknown> = { status: "published" };
       if (data.category) query["category"] = data.category;
+      if (data.subcategory) query["subcategory"] = data.subcategory;
       if (data.state) query["state"] = data.state;
+      if (data.source) query["source"] = data.source;
       if (data.from || data.to) {
         const range: Record<string, Date> = {};
         if (data.from) range["$gte"] = new Date(data.from);

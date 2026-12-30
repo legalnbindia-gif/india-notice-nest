@@ -167,6 +167,8 @@ function toRegistryItem(n: NoticePublic, today: string, position: number): Regis
 export type NoticeListFilters = {
   state?: string;
   category?: string;
+  subcategory?: string;
+  source?: string;
   from?: string;
   to?: string;
 };
@@ -177,7 +179,14 @@ export type FetchNoticePage = (
 ) => Promise<{ rows: NoticePublic[]; hasMore: boolean }>;
 
 const filterKey = (filters: NoticeListFilters) =>
-  [filters.state ?? "", filters.category ?? "", filters.from ?? "", filters.to ?? ""].join("\u0000");
+  [
+    filters.state ?? "",
+    filters.category ?? "",
+    filters.subcategory ?? "",
+    filters.source ?? "",
+    filters.from ?? "",
+    filters.to ?? "",
+  ].join("\u0000");
 
 export function RegistryHome({
   initial = {},
@@ -257,14 +266,18 @@ export function RegistryHome({
     }
   }
   const invalidRange = Boolean(from && to && from > to);
+  const subcategory = extra.subcategory ?? "";
+  const source = extra.source ?? "";
   const structuredFilters = useMemo<NoticeListFilters>(
     () => ({
       ...(state ? { state } : {}),
       ...(category ? { category } : {}),
+      ...(subcategory ? { subcategory } : {}),
+      ...(source ? { source } : {}),
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),
     }),
-    [state, category, from, to],
+    [state, category, subcategory, source, from, to],
   );
   const items = useMemo(() => {
     if (invalidRange) return [];
@@ -285,7 +298,7 @@ export function RegistryHome({
   }, [q, state, category, period, from, to, extra, today, count, invalidRange, realRows, includeDemo]);
   const exhausted = includeDemo
     ? items.length < count || count >= MAX_NOTICES
-    : noMore;
+    : noMore && (count >= realRows.length || items.length < count || count >= MAX_NOTICES);
   useEffect(() => {
     setCount(BATCH * 2);
     setLoading(false);

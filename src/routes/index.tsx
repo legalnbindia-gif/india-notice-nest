@@ -18,6 +18,8 @@ export const Route = createFileRoute("/")({
   loaderDeps: ({ search }) => ({
     state: search.state ?? "",
     category: search.category ?? "",
+    subcategory: search.subcategory ?? "",
+    source: search.source ?? "",
     from: search.from ?? "",
     to: search.to ?? "",
   }),
