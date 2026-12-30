@@ -164,26 +164,44 @@ function toRegistryItem(n: NoticePublic, today: string, position: number): Regis
   };
 }
 
+export type NoticeListFilters = {
+  state?: string;
+  category?: string;
+  from?: string;
+  to?: string;
+};
+
+export type FetchNoticePage = (
+  filters: NoticeListFilters,
+  offset: number,
+) => Promise<{ rows: NoticePublic[]; hasMore: boolean }>;
+
+const filterKey = (filters: NoticeListFilters) =>
+  [filters.state ?? "", filters.category ?? "", filters.from ?? "", filters.to ?? ""].join("\u0000");
+
 export function RegistryHome({
   initial = {},
   realNotices = [],
   filterFacets,
+  initialHasMore = true,
   includeDemo = true,
-  loadMoreNotices,
+  fetchNotices,
 }: {
   initial?: RegistrySearch;
   realNotices?: NoticePublic[];
   /** States, categories and sources that exist in published notices. */
   filterFacets: PublicFilterFacets;
+  /** Whether the server has published notices after the initial rows. */
+  initialHasMore?: boolean;
   /** When false, only real notices are shown (no fictional samples). */
   includeDemo?: boolean;
-  /** Fetches the next page of real notices when the user loads more. */
-  loadMoreNotices?: (offset: number) => Promise<NoticePublic[]>;
+  /** Fetches matching real notices from the server for structured filters/load more. */
+  fetchNotices?: FetchNoticePage;
 }) {
   const [today, setToday] = useState("");
   const user = useSessionUser();
   const [realRows, setRealRows] = useState(realNotices);
-  const [noMore, setNoMore] = useState(false);
+  const [noMore, setNoMore] = useState(!initialHasMore);
   const [language, setLanguage] = useState<NoticeLanguage>("original");
   const [q, setQ] = useState(initial.q ?? "");
   const [state, setState] = useState(initial.state ?? "");
@@ -201,6 +219,7 @@ export function RegistryHome({
   const [count, setCount] = useState(BATCH * 2);
   const [loading, setLoading] = useState(false);
   const loadTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const loadedFilterKey = useRef<string | null>(null);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     function update() {
@@ -238,6 +257,15 @@ export function RegistryHome({
     }
   }
   const invalidRange = Boolean(from && to && from > to);
+  const structuredFilters = useMemo<NoticeListFilters>(
+    () => ({
+      ...(state ? { state } : {}),
+      ...(category ? { category } : {}),
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+    }),
+    [state, category, from, to],
+  );
   const items = useMemo(() => {
     if (invalidRange) return [];
     const filters = { ...extra, query: q, state, category, period, from, to };
@@ -263,23 +291,61 @@ export function RegistryHome({
     setLoading(false);
     clearTimeout(loadTimer.current);
   }, [q, state, category, period, from, to, extra]);
+  useEffect(() => {
+    if (includeDemo || !fetchNotices) return;
+    const key = filterKey(structuredFilters);
+    if (loadedFilterKey.current === null) {
+      loadedFilterKey.current = key;
+      return;
+    }
+    if (loadedFilterKey.current === key) return;
+    loadedFilterKey.current = key;
+    let cancelled = false;
+    setLoading(true);
+    clearTimeout(loadTimer.current);
+    fetchNotices(structuredFilters, 0)
+      .then((page) => {
+        if (cancelled) return;
+        setRealRows(page.rows);
+        setNoMore(!page.hasMore);
+        setCount(BATCH * 2);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setRealRows([]);
+        setNoMore(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [structuredFilters, includeDemo, fetchNotices]);
   useEffect(() => () => clearTimeout(loadTimer.current), []);
   async function loadMore() {
     if (loading) return;
-    // Real notices are fetched from the server page by page.
-    if (!includeDemo && loadMoreNotices && !noMore && count >= realRows.length) {
-      setLoading(true);
-      try {
-        const more = await loadMoreNotices(realRows.length);
-        if (more.length === 0) setNoMore(true);
-        else setRealRows((prev) => [...prev, ...more]);
-        setCount((c) => Math.min(MAX_NOTICES, c + BATCH));
-      } catch {
-        setNoMore(true);
-      } finally {
-        setLoading(false);
+    // Structured filters are applied by the server, so load the next matching
+    // page whenever all loaded rows have already been scanned.
+    if (!includeDemo && fetchNotices && !noMore) {
+      const canRevealLoaded = count < realRows.length && items.length >= count;
+      if (!canRevealLoaded) {
+        setLoading(true);
+        try {
+          const page = await fetchNotices(structuredFilters, realRows.length);
+          if (page.rows.length === 0) setNoMore(true);
+          else {
+            setRealRows((prev) => [...prev, ...page.rows]);
+            setNoMore(!page.hasMore);
+          }
+          setCount((c) => Math.min(MAX_NOTICES, c + BATCH));
+        } catch {
+          setNoMore(true);
+        } finally {
+          setLoading(false);
+        }
+        return;
       }
-      return;
     }
     setLoading(true);
     loadTimer.current = setTimeout(() => {

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { RegistryHome } from "@/components/site/RegistryHome";
+import { useCallback } from "react";
+import { RegistryHome, type FetchNoticePage } from "@/components/site/RegistryHome";
 import { listPublicNotices, publicFilterFacets } from "@/lib/api/noticesFns";
 import { parseRegistrySearch } from "@/lib/registry-demo";
 
@@ -14,14 +15,20 @@ const MORE_NOTICES = 24;
 export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
   validateSearch: parseRegistrySearch,
-  loader: async () => {
+  loaderDeps: ({ search }) => ({
+    state: search.state ?? "",
+    category: search.category ?? "",
+    from: search.from ?? "",
+    to: search.to ?? "",
+  }),
+  loader: async ({ deps }) => {
     // The total is deliberately not returned: the public homepage must not
     // expose the size of the registry, not even in the hydration payload.
-    const [{ rows }, filterFacets] = await Promise.all([
-      listPublicNotices({ data: { limit: INITIAL_NOTICES } }),
+    const [{ rows, total }, filterFacets] = await Promise.all([
+      listPublicNotices({ data: { ...deps, limit: INITIAL_NOTICES } }),
       publicFilterFacets(),
     ]);
-    return { notices: rows, filterFacets };
+    return { notices: rows, filterFacets, hasMore: total > rows.length };
   },
   head: () => ({
     meta: [
@@ -38,18 +45,23 @@ export const Route = createFileRoute("/")({
 
 function Page() {
   const search = Route.useSearch();
-  const { notices, filterFacets } = Route.useLoaderData();
+  const { notices, filterFacets, hasMore } = Route.useLoaderData();
+  const fetchNotices = useCallback<FetchNoticePage>(async (filters, offset) => {
+    const limit = offset === 0 ? INITIAL_NOTICES : MORE_NOTICES;
+    const { rows, total } = await listPublicNotices({
+      data: { ...filters, offset, limit },
+    });
+    return { rows, hasMore: offset + rows.length < total };
+  }, []);
   return (
     <RegistryHome
       key={JSON.stringify(search)}
       initial={search}
       realNotices={notices}
       filterFacets={filterFacets}
+      initialHasMore={hasMore}
       includeDemo={false}
-      loadMoreNotices={async (offset) => {
-        const page = await listPublicNotices({ data: { offset, limit: MORE_NOTICES } });
-        return page.rows;
-      }}
+      fetchNotices={fetchNotices}
     />
   );
 }
