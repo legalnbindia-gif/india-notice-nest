@@ -305,8 +305,7 @@ export const PRIVACY: LegalDocument = {
   intro: [
     { p: "Raghavy Foundation respects your privacy." },
     {
-      p: "This Privacy Policy explains in simple language how we collect, use, store and protect information when you use our websites and services, including:",
-      ul: COVERED_SITES,
+      p: "This Privacy Policy explains, in simple language, how we collect, use, store, and protect your information when you visit or use www.legalnoticeboard.com and its associated services.",
     },
     { p: "By using our websites or services, you acknowledge this Privacy Policy." },
   ],
