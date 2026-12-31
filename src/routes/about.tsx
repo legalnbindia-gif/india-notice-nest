@@ -80,7 +80,7 @@ function AboutPage() {
             {publishedNotices.toLocaleString("en-IN")}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            notices published and readable since <Slot>launch month</Slot>
+            notices published and readable since January 2026
           </p>
         </section>
 
@@ -157,8 +157,8 @@ function AboutPage() {
               from.
             </li>
             <li>
-              Taking your record with you: <Slot>export policy</Slot>. If the foundation ever
-              winds down: <Slot>archival or continuity arrangement</Slot>.
+              If the website ever
+              winds down, the database of notices would be made available to download for free.
             </li>
           </ul>
         </section>
@@ -168,21 +168,17 @@ function AboutPage() {
           <div className="mt-3 grid max-w-2xl gap-3 text-sm leading-relaxed text-muted-foreground">
             <p>
               Legal Notice Board is operated by <strong className="text-foreground">Raghavy
-              Foundation</strong>, a <Slot>registered trust / Section 8 company</Slot>,
-              registration no. <Slot>registration number</Slot>, registered at{" "}
-              <Slot>registered address</Slot>.
+              </strong>
             </p>
             <p>
-              Notices are reviewed before publication by <Slot>reviewer name(s)</Slot>,
-              advocate(s) enrolled <Slot>enrollment number(s)</Slot>, against{" "}
-              <Slot>the review standard applied</Slot>.
+              Notices are reviewed before publication manually by reviewers against frauds, scams and spam. We do not review notices for legal accuracy or compliance with any statute; we do not provide legal advice.
             </p>
             <p>
               Write to{" "}
               <a href="mailto:contact@raghavy.com" className="underline underline-offset-2 hover:text-foreground">
                 contact@raghavy.com
               </a>{" "}
-              or <Slot>phone</Slot>; we reply within <Slot>response time</Slot>.
+              for assisstance/query/griveience; we usually reply within 48 hours.
             </p>
           </div>
         </section>
