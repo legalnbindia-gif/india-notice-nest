@@ -7,7 +7,15 @@ export function SiteFooter() {
     <footer className="no-print mt-12 border-t-4 border-double border-foreground bg-secondary/40">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-3">
         <div>
-          <p className="font-serif text-xl font-bold uppercase">Legal Notice Board</p>
+          <Link to="/" aria-label="Legal Notice Board — home" className="inline-block">
+            <img
+              src="/brand/legal-notice-board-logo.png"
+              alt="Legal Notice Board — Indian public notices"
+              width={912}
+              height={480}
+              className="h-auto w-44 sm:w-48"
+            />
+          </Link>
           <p className="mt-2 text-sm text-muted-foreground">
             India’s permanent, searchable public notice record — complementing newspaper
             publication, not replacing it.
@@ -68,8 +76,14 @@ export function SiteMasthead({
   return (
     <header className="no-print mx-auto max-w-7xl px-4 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-foreground/20 pb-2 text-xs">
-        <Link to="/" className="font-serif text-xl font-bold uppercase sm:text-2xl">
-          Legal Notice Board
+        <Link to="/" aria-label="Legal Notice Board — home" className="block shrink-0">
+          <img
+            src="/brand/legal-notice-board-logo.png"
+            alt="Legal Notice Board — Indian public notices"
+            width={912}
+            height={480}
+            className="h-16 w-auto sm:h-20"
+          />
         </Link>
         {showPublicNav && (
           <nav className="flex flex-wrap gap-3 text-muted-foreground">

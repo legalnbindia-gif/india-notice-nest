@@ -43,7 +43,14 @@ export function JournalMasthead() {
   return (
     <header className="mast">
       <Link className="brand" to="/blog">
-        Legal Notice Board
+        <img
+          src="/brand/legal-notice-board-emblem.png"
+          alt=""
+          width={253}
+          height={331}
+          className="h-8 w-auto"
+        />
+        <span>Legal Notice Board</span>
       </Link>
       <Link className="postcta" to="/post-a-notice">
         Post a notice

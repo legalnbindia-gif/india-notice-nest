@@ -117,6 +117,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.png", type: "image/png", sizes: "160x160" },
+      { rel: "apple-touch-icon", href: "/favicon.png", sizes: "160x160" },
     ],
   }),
   shellComponent: RootShell,

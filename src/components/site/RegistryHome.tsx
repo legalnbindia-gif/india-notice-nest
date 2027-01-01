@@ -430,12 +430,18 @@ export function RegistryHome({
               )}
             </nav>
           </div>
-          <h1 className="py-5 text-center font-serif text-3xl font-bold uppercase leading-tight tracking-normal sm:text-5xl lg:text-6xl">
-            <Link to="/" className="inline-block">
-              Legal Notice Board
+          <h1 className="flex justify-center py-4">
+            <Link to="/" aria-label="Legal Notice Board — home" className="inline-block">
+              <img
+                src="/brand/legal-notice-board-logo.png"
+                alt="Legal Notice Board — Indian public notices"
+                width={912}
+                height={480}
+                className="h-auto w-56 sm:w-72 lg:w-80"
+              />
             </Link>
           </h1>
-          <p className="-mt-2 pb-4 text-center text-xs text-muted-foreground">
+          <p className="pb-4 text-center text-xs text-muted-foreground">
             India’s permanent, searchable public notice record
           </p>
           <div className="border-y-4 border-double border-foreground" />

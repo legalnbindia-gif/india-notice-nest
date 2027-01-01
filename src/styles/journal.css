@@ -118,6 +118,9 @@
 
 .journal .brand {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--ink);
   text-decoration: none;
   font: 700 20px/1.1 var(--serif);

@@ -28,7 +28,13 @@ export function Seal({ className }: { className?: string }) {
 export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={cn("flex items-center gap-2.5", className)}>
-      <Seal className="h-9 w-9" />
+      <img
+        src="/brand/legal-notice-board-emblem.png"
+        alt=""
+        width={253}
+        height={331}
+        className="h-10 w-auto shrink-0"
+      />
       <span className="flex flex-col leading-none">
         <span className="font-serif text-xl font-semibold tracking-tight text-foreground">
           Legal Notice Board
